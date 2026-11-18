@@ -1,10 +1,17 @@
 from datetime import date
+from decimal import Decimal
+
+import pytest
 
 from calculatrice_monitoring.eval import (
     EntityTree,
+    IndicatorFrameworkError,
+    PropertyCollection,
+    PropertyValue,
     ProtocolConfig,
     Scope,
     create_monitoring_collection,
+    gn_add,
 )
 
 
@@ -166,3 +173,183 @@ class TestCreateMonitoringCollection:
         collection_durations_2 = collection_visites.duration_2
         assert len(collection_durations_2.values) == 3
         assert [v.value for v in collection_durations_2.values] == [45, 45, None]
+
+
+class TestGnAdd:
+    @staticmethod
+    def get_value_by_entity_id(collection, entity_id):
+        for prop_value in collection.values:
+            if prop_value.entity.id == entity_id:
+                return prop_value
+        raise Exception(f"property value not found for entity with ID {entity_id}")
+
+    def test_gn_add(self):
+        protocol_config = ProtocolConfig(
+            sites_group=[], site=[], visit=["duration_1", "duration_2"], observation=[]
+        )
+        entity_tree = _get_test_entities()
+        visits = entity_tree.visits
+        collection_visites = create_monitoring_collection(
+            protocol_config, entities=visits, scope=Scope.VISIT
+        )
+        collection_durations_1 = collection_visites.duration_1
+        collection_durations_2 = collection_visites.duration_2
+
+        collection_durations_totales = gn_add(collection_durations_1, collection_durations_2)
+
+        assert len(collection_durations_totales.values) == 3
+        assert [v.value for v in collection_durations_totales.values] == [60, 65, 45]
+        prop_value_1 = self.get_value_by_entity_id(collection_durations_totales, entity_id=1)
+        assert prop_value_1.value == 60
+        prop_value_2 = self.get_value_by_entity_id(collection_durations_totales, entity_id=2)
+        assert prop_value_2.value == 65
+        prop_value_3 = self.get_value_by_entity_id(collection_durations_totales, entity_id=3)
+        assert prop_value_3.value == 45
+
+    def test_both_collections_should_hold_same_entities_error(self):
+        entity_tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1},
+                {"id_base_site": 2, "id_sites_group": 1},
+                {"id_base_site": 3, "id_sites_group": 1},
+            ],
+            visits=[],
+            observations=[],
+        )
+        [site_1, site_2, site_3] = entity_tree.sites
+        average_value_sites_2023 = PropertyCollection(
+            [
+                PropertyValue(value=10, entity=site_1),
+                PropertyValue(value=20, entity=site_2),
+            ]
+        )
+        average_value_sites_2024 = PropertyCollection(
+            [
+                PropertyValue(value=11, entity=site_1),
+                PropertyValue(value=22, entity=site_2),
+                PropertyValue(value=33, entity=site_3),
+            ]
+        )
+
+        with pytest.raises(IndicatorFrameworkError, match="should hold the same entities"):
+            gn_add(average_value_sites_2023, average_value_sites_2024)
+
+    def test_both_collections_should_have_same_scope_error(self):
+        entity_tree = _get_test_entities()
+        sites_property = PropertyCollection([PropertyValue(value=10, entity=entity_tree.sites[0])])
+        visits_property = PropertyCollection(
+            [PropertyValue(value=10, entity=visit) for visit in entity_tree.visits]
+        )
+        with pytest.raises(IndicatorFrameworkError, match="should have the same scope"):
+            gn_add(sites_property, visits_property)
+
+    def test_it_handles_entities_in_different_orders(self):
+        entity_tree = _get_test_entities()
+        visits = entity_tree.visits
+
+        visit_durations_1 = PropertyCollection(
+            [
+                PropertyValue(value=10, entity=visits[0]),
+                PropertyValue(value=30, entity=visits[2]),
+                PropertyValue(value=20, entity=visits[1]),
+            ]
+        )
+        visit_durations_2 = PropertyCollection(
+            [
+                PropertyValue(value=3, entity=visits[2]),
+                PropertyValue(value=2, entity=visits[1]),
+                PropertyValue(value=1, entity=visits[0]),
+            ]
+        )
+
+        visit_total_durations = gn_add(visit_durations_1, visit_durations_2)
+
+        assert len(visit_total_durations.values) == 3
+        prop_value_1 = self.get_value_by_entity_id(visit_total_durations, entity_id=1)
+        assert prop_value_1.value == 11
+        prop_value_2 = self.get_value_by_entity_id(visit_total_durations, entity_id=2)
+        assert prop_value_2.value == 22
+        prop_value_3 = self.get_value_by_entity_id(visit_total_durations, entity_id=3)
+        assert prop_value_3.value == 33
+
+    def test_it_handles_missing_values(self):
+        entity_tree = _get_test_entities()
+        visits = entity_tree.visits
+        visit_durations_1 = PropertyCollection(
+            [
+                PropertyValue(value=10, entity=visits[0]),
+                PropertyValue(value=20, entity=visits[1]),
+                PropertyValue(value=None, entity=visits[2]),
+            ]
+        )
+        visit_durations_2 = PropertyCollection(
+            [
+                PropertyValue(value=1, entity=visits[0]),
+                PropertyValue(value=None, entity=visits[1]),
+                PropertyValue(value=3, entity=visits[2]),
+            ]
+        )
+
+        visit_total_durations = gn_add(visit_durations_1, visit_durations_2)
+
+        assert len(visit_total_durations.values) == 3
+        prop_value_1 = self.get_value_by_entity_id(visit_total_durations, entity_id=1)
+        assert prop_value_1.value == 11
+        prop_value_2 = self.get_value_by_entity_id(visit_total_durations, entity_id=2)
+        assert prop_value_2.value is None
+        prop_value_3 = self.get_value_by_entity_id(visit_total_durations, entity_id=3)
+        assert prop_value_3.value is None
+
+    def test_it_handles_floats_and_numbers_as_strings(self):
+        entity_tree = _get_test_entities()
+        visits = entity_tree.visits
+        visit_durations_1 = PropertyCollection(
+            [
+                PropertyValue(value="10.05", entity=visits[0]),
+                PropertyValue(value=10.05, entity=visits[1]),
+                PropertyValue(value=10.05, entity=visits[2]),
+            ]
+        )
+        visit_durations_2 = PropertyCollection(
+            [
+                PropertyValue(value=20.952, entity=visits[0]),
+                PropertyValue(value="20.952", entity=visits[1]),
+                PropertyValue(value=20.952, entity=visits[2]),
+            ]
+        )
+
+        visit_total_durations = gn_add(visit_durations_1, visit_durations_2)
+
+        assert len(visit_total_durations.values) == 3
+        for prop_value in visit_total_durations.values:
+            assert prop_value.value == Decimal("31.002")
+
+    def test_value_should_be_number_error(self):
+        entity_tree = _get_test_entities()
+        visits = entity_tree.visits
+        visit_durations_1 = PropertyCollection(
+            [
+                PropertyValue(value="foo", entity=visits[0]),
+            ]
+        )
+        visit_durations_2 = PropertyCollection(
+            [
+                PropertyValue(value=10, entity=visits[0]),
+            ]
+        )
+        with pytest.raises(IndicatorFrameworkError, match="must be numbers"):
+            gn_add(visit_durations_1, visit_durations_2)
+
+        visit_durations_3 = PropertyCollection(
+            [
+                PropertyValue(value=10, entity=visits[0]),
+            ]
+        )
+        visit_durations_4 = PropertyCollection(
+            [
+                PropertyValue(value="bar", entity=visits[0]),
+            ]
+        )
+        with pytest.raises(IndicatorFrameworkError, match="must be numbers"):
+            gn_add(visit_durations_3, visit_durations_4)
