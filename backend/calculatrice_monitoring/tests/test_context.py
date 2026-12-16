@@ -7,11 +7,11 @@ from gn_module_monitoring.monitoring.models import (
 )
 
 from calculatrice_monitoring.eval import (
-    Scope,
     build_entity_tree_from_monitoring_objects,
     create_monitoring_collection,
     get_protocol_config,
 )
+from calculatrice_monitoring.framework import Scope
 
 
 class TestObservationCollection:

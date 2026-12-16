@@ -6,12 +6,12 @@ from decimal import Decimal
 import pytest
 
 from calculatrice_monitoring.eval import (
-    Scope,
     VisualizationConfigError,
     evaluate,
     format_numbers,
     prepare_table_vizblock_data,
 )
+from calculatrice_monitoring.framework import Scope
 from calculatrice_monitoring.models import VizBlockConfig
 
 
