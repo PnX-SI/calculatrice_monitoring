@@ -345,6 +345,25 @@ class MonitoringCollection:
     def __len__(self):
         return len(self.entities)
 
+    def __getattr__(self, item):
+        """This method is called under two possibilities:
+        1. the property exists under the protocol but has not been initialized
+           because there is no data.
+        2. the property does not exist under the protocol and the default
+           AttributeError must be raised.
+        """
+        monitoring_collection_name = self.scope.value + "s"
+        if not self.entities:
+            raise NoDataError(
+                f"Cannot compute the indicator because there are no {monitoring_collection_name} "
+                "for the given parameters"
+            )
+        else:
+            raise AttributeError(
+                f"'MonitoringCollection' object '{monitoring_collection_name}' has "
+                f"no property '{item}'"
+            )
+
 
 generic_props_by_scope = {
     Scope.OBSERVATION: [
@@ -383,10 +402,13 @@ def create_monitoring_collection(
     generic_props = generic_props_by_scope[scope]
     specific_props = getattr(protocol_config, scope.value)
     coll = MonitoringCollection(scope=scope)
-    install_properties(collection=coll, scope=scope, entities=entities, property_list=generic_props)
-    install_properties(
-        collection=coll, scope=scope, entities=entities, property_list=specific_props
-    )
+    if entities:
+        install_properties(
+            collection=coll, scope=scope, entities=entities, property_list=generic_props
+        )
+        install_properties(
+            collection=coll, scope=scope, entities=entities, property_list=specific_props
+        )
     coll.entities = entities
     return coll
 
@@ -611,6 +633,14 @@ class UnexpectedIndicatorError(Exception):
 
 
 class IndicatorFrameworkError(Exception):
+    pass
+
+
+class NoDataError(IndicatorError):
+    """This exception is raised when the indicator cannot be computed because there is no data
+    for the given visualization parameters.
+    """
+
     pass
 
 
