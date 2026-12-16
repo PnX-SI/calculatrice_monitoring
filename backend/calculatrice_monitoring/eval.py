@@ -2,6 +2,7 @@
 # ruff: noqa: PLC2401  # (PLC2401=Function name contains a non-ASCII character)
 import collections
 import csv
+import dataclasses
 import enum
 import statistics
 import traceback
@@ -11,7 +12,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from io import StringIO
-from typing import Any
+from typing import Any, Optional, TypeAlias
 
 import scipy
 from geonature.utils.env import db
@@ -42,12 +43,19 @@ class Scope(Enum):
     GLOBAL = "global"
 
 
+ProtocolSpecificProperties: TypeAlias = list[str]
+
+
+@dataclasses.dataclass
+class ProtocolConfig:
+    sites_group: ProtocolSpecificProperties
+    site: ProtocolSpecificProperties
+    visit: ProtocolSpecificProperties
+    observation: ProtocolSpecificProperties
+
+
 class Entity:
-    def _create_props_from_model_instance(self, config, model_instance):
-        specific_props = config["specific"]
-        data = model_instance.data if model_instance.data else {}
-        for prop_key, _ in specific_props.items():
-            setattr(self, prop_key, data.get(prop_key))
+    pass
 
 
 class Root(Entity):
@@ -58,59 +66,104 @@ class Root(Entity):
 ROOT = Root()
 
 
+def _get_props_from_model_instance(config, model_instance):
+    props_dict = {}
+    specific_props = config["specific"]
+    data = model_instance.data if model_instance.data else {}
+    for prop_key, _ in specific_props.items():
+        props_dict[prop_key] = data.get(prop_key)
+    return props_dict
+
+
+def get_protocol_config(protocol: TMonitoringModules) -> ProtocolConfig:
+    full_config = get_config(protocol.module_code)
+    properties = {
+        level: list(full_config[level]["specific"].keys())
+        for level in ["sites_group", "site", "visit", "observation"]
+    }
+    return ProtocolConfig(**properties)
+
+
 class Group(Entity):
     id: Any
     id_sites_group: int
-    sites_group_name: str
+    sites_group_name: Optional[str]
 
-    def __init__(self, protocol, group_model_instance: TMonitoringSitesGroups):
-        self.id_sites_group = group_model_instance.id_sites_group
-        self.sites_group_name = group_model_instance.sites_group_name
-        self.id = self.id_sites_group
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props["sites_group"], group_model_instance)
+    def __init__(
+        self,
+        manager: "EntityTree",
+        id_sites_group: int,
+        sites_group_name: Optional[str] = None,
+        specifics: Optional[dict] = None,
+    ):
+        self._manager = manager
+        self.id = id_sites_group
+        self.id_sites_group = id_sites_group
+        self.sites_group_name = sites_group_name
+        if specifics:
+            for prop_key, prop_value in specifics.items():
+                setattr(self, prop_key, prop_value)
 
 
 class Site(Entity):
+    __scope__ = Scope.SITE
+
     id: Any
     id_base_site: int
-    base_site_name: str
+    id_sites_group: int
+    base_site_name: Optional[str]
+    group: Optional[Group]
 
-    def __init__(self, protocol, site_model_instance):
-        self.id_base_site = site_model_instance.id_base_site
-        self.base_site_name = site_model_instance.base_site_name
-        self.id = self.id_base_site
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props[Scope.SITE.value], site_model_instance)
+    def __init__(
+        self,
+        manager: "EntityTree",
+        id_base_site: int,
+        id_sites_group: int,
+        base_site_name: Optional[str] = None,
+        specifics: Optional[dict] = None,
+    ):
+        self._manager = manager
+        self.id = id_base_site
+        self.id_base_site = id_base_site
+        self.base_site_name = base_site_name
+        self.id_sites_group = id_sites_group
+        if specifics:
+            for prop_key, prop_value in specifics.items():
+                setattr(self, prop_key, prop_value)
 
-
-def get_site(protocol, site_id) -> Site:
-    site_model_instance = db.session.scalar(
-        db.select(TMonitoringSites).filter(TMonitoringSites.id_base_site == site_id)
-    )
-    return Site(protocol, site_model_instance)
+    @property
+    def group(self):
+        return self._manager.get_group(self.id_sites_group)
 
 
 class Visit(Entity):
+    __scope__ = Scope.VISIT
+
     id: Any
     id_base_visit: int
     id_base_site: int
     visit_date_min: date
 
-    def __init__(self, protocol, visit_model_instance):
-        self.id_base_visit = visit_model_instance.id_base_visit
-        self.visit_date_min = visit_model_instance.visit_date_min
-        self.id_base_site = visit_model_instance.id_base_site
-        self.id = self.id_base_visit
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props[Scope.VISIT.value], visit_model_instance)
+    def __init__(
+        self,
+        manager: "EntityTree",
+        id_base_visit: int,
+        visit_date_min: date,
+        id_base_site: int,
+        specifics: Optional[dict],
+    ):
+        self._manager = manager
+        self.id = id_base_visit
+        self.id_base_visit = id_base_visit
+        self.visit_date_min = visit_date_min
+        self.id_base_site = id_base_site
+        if specifics:
+            for prop_key, prop_value in specifics.items():
+                setattr(self, prop_key, prop_value)
 
-
-def get_visit(protocol, visit_id) -> Visit:
-    visit_model_instance = db.session.scalar(
-        db.select(TMonitoringVisits).filter(TMonitoringVisits.id_base_visit == visit_id)
-    )
-    return Visit(protocol, visit_model_instance)
+    @property
+    def site(self):
+        return self._manager.get_site(self.id_base_site)
 
 
 class Observation(Entity):
@@ -118,16 +171,134 @@ class Observation(Entity):
     visit: Entity
     site: Entity
     cd_nom: int
+    id_base_visit: int
 
-    def __init__(self, protocol, observation_model_instance):
-        self.id = observation_model_instance.id_observation
-        self.visit = get_visit(protocol, observation_model_instance.id_base_visit)
-        self.site = get_site(protocol, self.visit.id_base_site)
-        self.cd_nom = observation_model_instance.cd_nom
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(
-            props[Scope.OBSERVATION.value], observation_model_instance
-        )
+    def __init__(
+        self,
+        manager: "EntityTree",
+        id_observation: int,
+        cd_nom: int,
+        id_base_visit: int,
+        specifics: Optional[dict],
+    ):
+        self._manager = manager
+        self.id = id_observation
+        self.id_observation = id_observation
+        self.cd_nom = cd_nom
+        self.id_base_visit = id_base_visit
+        if specifics:
+            for prop_key, prop_value in specifics.items():
+                setattr(self, prop_key, prop_value)
+
+    @property
+    def site(self):
+        return self.visit.site
+
+    @property
+    def visit(self):
+        return self._manager.get_visit(self.id_base_visit)
+
+
+class EntityTree:
+    """Manager class to support links between entities."""
+
+    def __init__(
+        self,
+        group: dict,
+        sites: list[dict],
+        visits: list[dict],
+        observations: list[dict],
+    ):
+        self.group = Group(manager=self, **group)
+        self._groups_by_id = {self.group.id, self.group}
+
+        self.sites = []
+        self._sites_by_id = {}
+        for site_dict in sites:
+            site = Site(manager=self, **site_dict)
+            self.sites.append(site)
+            self._sites_by_id[site.id] = site
+
+        self.visits = []
+        self._visits_by_id = {}
+        for visit_dict in visits:
+            visit = Visit(manager=self, **visit_dict)
+            self.visits.append(visit)
+            self._visits_by_id[visit.id] = visit
+
+        self.observations = []
+        self._observations_by_id = {}
+        for observation_dict in observations:
+            observation = Observation(manager=self, **observation_dict)
+            self.observations.append(observation)
+            self._observations_by_id[observation.id] = observation
+
+    def get_group(self, group_id):
+        try:
+            group = self._groups_by_id[group_id]
+        except KeyError as error:
+            raise KeyError(f"Group entity with ID {group_id} does not exist") from error
+        return group
+
+    def get_site(self, site_id):
+        try:
+            site = self._sites_by_id[site_id]
+        except KeyError as error:
+            raise KeyError(f"Site entity with ID {site_id} does not exist") from error
+        return site
+
+    def get_visit(self, visit_id):
+        try:
+            visit = self._visits_by_id[visit_id]
+        except KeyError as error:
+            raise KeyError(f"Visit entity with ID {visit_id} does not exist") from error
+        return visit
+
+    def get_observation(self, observation_id):
+        try:
+            observation = self._observations_by_id[observation_id]
+        except KeyError as error:
+            raise KeyError(f"observation entity with ID {observation_id} does not exist") from error
+        return observation
+
+
+def build_entity_tree_from_monitoring_objects(
+    protocol: TMonitoringModules,
+    group: TMonitoringSitesGroups,
+    sites: list[TMonitoringSites],
+    visits: list[TMonitoringVisits],
+    observations: list[TMonitoringObservations],
+) -> EntityTree:
+    config = get_config(protocol.module_code)
+
+    def monitoring_object_to_dict(level, obj, fields) -> dict:
+        row = {field: getattr(obj, field) for field in fields}
+        row["specifics"] = _get_props_from_model_instance(config[level], obj)
+        return row
+
+    return EntityTree(
+        group=monitoring_object_to_dict(
+            "sites_group", group, ["id_sites_group", "sites_group_name"]
+        ),
+        sites=[
+            monitoring_object_to_dict(
+                "site", site, ["id_base_site", "id_sites_group", "base_site_name"]
+            )
+            for site in sites
+        ],
+        visits=[
+            monitoring_object_to_dict(
+                "visit", visit, ["id_base_visit", "id_base_site", "visit_date_min"]
+            )
+            for visit in visits
+        ],
+        observations=[
+            monitoring_object_to_dict(
+                "observation", observation, ["id_observation", "id_base_visit", "cd_nom"]
+            )
+            for observation in observations
+        ],
+    )
 
 
 class PropertyValue:
@@ -143,9 +314,12 @@ class PropertyCollection:
     values: list[PropertyValue]
     scope: Scope
 
-    def __init__(self, values, scope):
+    def __init__(self, values, scope=None):
         self.values = values
-        self.scope = scope
+        if scope:
+            self.scope = scope
+        else:
+            self.scope = self.values[0].entity.__scope__
 
 
 class MonitoringCollection:
@@ -183,28 +357,16 @@ generic_props_by_scope = {
 
 
 def create_monitoring_collection(
-    protocol: TMonitoringModules,
-    entities: list[Entity],
-    scope: Scope,
-) -> MonitoringCollection:
-    """Given a list of observation model instances it returns the corresponding
-    MonitoringCollection object.
-
-    For now the MonitoringCollection observations exposes the following PropertyCollection:
-
-    - abondance
-    - cd_nom
-
-    This is temporary as PropertyCollections creation should be dynamic, depending on generic and
-    protocol-specific properties of monitoring objects.
-    """
+    protocol_config: ProtocolConfig, entities: list[Entity], scope: Scope
+):
+    """Given a list of entities it returns the corresponding MonitoringCollection object."""
 
     def create_prop_collection_from_entities(instances, scope, propname):
         values = []
         for instance in instances:
             values.append(
                 PropertyValue(
-                    value=getattr(instance, propname),
+                    value=getattr(instance, propname, None),
                     entity=instance,
                 )
             )
@@ -218,7 +380,7 @@ def create_monitoring_collection(
             setattr(collection, prop_key, prop_collection)
 
     generic_props = generic_props_by_scope[scope]
-    specific_props = get_config(protocol.module_code)[scope.value]["specific"].keys()
+    specific_props = getattr(protocol_config, scope.value)
     coll = MonitoringCollection(scope=scope)
     install_properties(collection=coll, scope=scope, entities=entities, property_list=generic_props)
     install_properties(
@@ -371,15 +533,16 @@ def create_monitoring_collections(
     visits: list[Visit],
     sites: list[Site],
 ) -> dict[Scope, MonitoringCollection]:
+    protocol_config = get_protocol_config(protocol)
     return {
         Scope.OBSERVATION: create_monitoring_collection(
-            protocol=protocol, entities=observations, scope=Scope.OBSERVATION
+            protocol_config=protocol_config, entities=observations, scope=Scope.OBSERVATION
         ),
         Scope.VISIT: create_monitoring_collection(
-            protocol=protocol, entities=visits, scope=Scope.VISIT
+            protocol_config=protocol_config, entities=visits, scope=Scope.VISIT
         ),
         Scope.SITE: create_monitoring_collection(
-            protocol=protocol, entities=sites, scope=Scope.SITE
+            protocol_config=protocol_config, entities=sites, scope=Scope.SITE
         ),
     }
 
@@ -597,16 +760,13 @@ def evaluate_campaign(
 ):
     code = indicator.source_code
 
-    group = Group(indicator.protocol, monitoring_sites_group)
-
     monitoring_sites = db.session.scalars(
         db.select(TMonitoringSites).filter(
             TMonitoringSites.id_sites_group == monitoring_sites_group.id_sites_group
         )
     ).all()
 
-    sites = [Site(indicator.protocol, obj) for obj in monitoring_sites]
-    sites_ids = [site.id_base_site for site in sites]
+    sites_ids = [site.id_base_site for site in monitoring_sites]
 
     visits_query = (
         db.select(TMonitoringVisits)
@@ -621,10 +781,19 @@ def evaluate_campaign(
             [visit.id_base_visit for visit in monitoring_visits]
         )
     )
-    observations = [
-        Observation(indicator.protocol, obj) for obj in db.session.scalars(observations_query).all()
-    ]
-    visits = [Visit(indicator.protocol, obj) for obj in monitoring_visits]
+    monitoring_observations = db.session.scalars(observations_query).all()
+
+    entity_tree = build_entity_tree_from_monitoring_objects(
+        indicator.protocol,
+        monitoring_sites_group,
+        monitoring_sites,
+        monitoring_visits,
+        monitoring_observations,
+    )
+    group = entity_tree.group
+    sites = entity_tree.sites
+    visits = entity_tree.visits
+    observations = entity_tree.observations
 
     collections = create_monitoring_collections(indicator.protocol, observations, visits, sites)
     context = create_context(group, collections, indicator.reference_tables)
