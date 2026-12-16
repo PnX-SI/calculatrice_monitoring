@@ -998,6 +998,46 @@ result = foo()
         "calculatrice_permissions",
         "more_monitoring_objects",
     )
+    def test_get_visualization_of_indicator_internal_framework_error(
+        self, client, users, monitoring_objects, protocols
+    ):
+        flore_protocol = protocols["mheo_flore_test"]
+        with db.session.begin_nested():
+            indicator = Indicator(
+                name="dummy indicator raising a framework error",
+                id_protocol=flore_protocol.id_module,
+                source_code="""site_prop = sites.superficie_mètres_carrés
+visit_prop = visites.durée_secondes
+gn_add(site_prop, visit_prop)
+                """,
+            )
+            db.session.add(indicator)
+
+        set_logged_user(client, users["admin"])
+        sites_group = self._get_sites_group(monitoring_objects)
+        response = client.post(
+            url_for(
+                "calculatrice.get_indicator_visualization", indicator_id=indicator.id_indicator
+            ),
+            data={
+                "sites_group_id": sites_group.id_sites_group,
+                "campaigns": [{"start_date": "2023-01-01", "end_date": "2023-12-31"}],
+                "viz_type": "campaign",
+            },
+        )
+
+        assert response.status_code == 200
+        error = response.json["error"]
+        assert error["type"] == VisualizationErrorType.internal.value
+        assert "IndicatorFrameworkError" in error["message"]
+        assert "gn_add: both property collections should have the same scope" in error["message"]
+        viz_blocks = response.json["vizBlocks"]
+        assert len(viz_blocks) == 0
+
+    @pytest.mark.usefixtures(
+        "calculatrice_permissions",
+        "more_monitoring_objects",
+    )
     @pytest.mark.parametrize(
         "code, expected_fragment",
         [

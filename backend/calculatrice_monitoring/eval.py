@@ -636,6 +636,7 @@ def create_context(
     context["sites"] = collections[Scope.SITE]
     context["group"] = group
     context["gn_median"] = gn_median
+    context["gn_add"] = gn_add
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["gn_add"] = gn_add
