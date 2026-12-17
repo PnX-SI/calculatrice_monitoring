@@ -396,43 +396,35 @@ def gn_mean(
     values. If the input property has values without their corresponding weight those input values
     are silently discarded.
     """
-    if scope == Scope.GROUP:
-        moyenne = statistics.mean(
-            Decimal(prop_value.value) for prop_value in prop_collection.values
-        )
-        return PropertyCollection(
-            values=[PropertyValue(value=moyenne, entity=ROOT)], scope=Scope.GROUP
-        )
-    else:
-        sums = defaultdict(lambda: Decimal(0))
-        weights_sums = defaultdict(lambda: Decimal(0))
-        scope_entities = {}
-        for prop_value in prop_collection.values:
-            if prop_value.value is None:
-                # FIXME: missing value => we should fail properly here
-                continue  # for now we just skip it
-            scope_entity = getattr(prop_value.entity, scope.name.lower())
-            scope_entities[scope_entity.id] = scope_entity
-            if weights:
-                weight = fetch_prop_value(weights, prop_value.entity.id)
-                if weight is None:
-                    continue
-                dweight = Decimal(weight) / Decimal(100)
-                sums[scope_entity.id] += Decimal(prop_value.value) * dweight
-                weights_sums[scope_entity.id] += dweight
-            else:
-                sums[scope_entity.id] += Decimal(prop_value.value)
-                weights_sums[scope_entity.id] += Decimal(1)
-        return PropertyCollection(
-            values=[
-                PropertyValue(
-                    value=sums[scope_entity_id] / weights_sums[scope_entity_id],
-                    entity=scope_entity,
-                )
-                for scope_entity_id, scope_entity in scope_entities.items()
-            ],
-            scope=scope,
-        )
+    sums = defaultdict(lambda: Decimal(0))
+    weights_sums = defaultdict(lambda: Decimal(0))
+    scope_entities = {}
+    for prop_value in prop_collection.values:
+        if prop_value.value is None:
+            # FIXME: missing value => we should fail properly here
+            continue  # for now we just skip it
+        scope_entity = getattr(prop_value.entity, scope.name.lower())
+        scope_entities[scope_entity.id] = scope_entity
+        if weights:
+            weight = fetch_prop_value(weights, prop_value.entity.id)
+            if weight is None:
+                continue
+            dweight = Decimal(weight) / Decimal(100)
+            sums[scope_entity.id] += Decimal(prop_value.value) * dweight
+            weights_sums[scope_entity.id] += dweight
+        else:
+            sums[scope_entity.id] += Decimal(prop_value.value)
+            weights_sums[scope_entity.id] += Decimal(1)
+    return PropertyCollection(
+        values=[
+            PropertyValue(
+                value=sums[scope_entity_id] / weights_sums[scope_entity_id],
+                entity=scope_entity,
+            )
+            for scope_entity_id, scope_entity in scope_entities.items()
+        ],
+        scope=scope,
+    )
 
 
 def gn_median(prop_collection: PropertyCollection) -> PropertyCollection:

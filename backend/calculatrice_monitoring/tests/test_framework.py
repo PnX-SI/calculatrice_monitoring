@@ -14,6 +14,7 @@ from calculatrice_monitoring.framework import (
     ProtocolConfig,
     Scope,
     gn_add,
+    gn_mean,
 )
 
 
@@ -355,3 +356,227 @@ class TestGnAdd:
         )
         with pytest.raises(IndicatorFrameworkError, match="must be numbers"):
             gn_add(visit_durations_3, visit_durations_4)
+
+
+class TestGnMean:
+    @staticmethod
+    def protocol_config():
+        return ProtocolConfig(
+            sites_group=[],
+            site=["surface", "category"],
+            visit=["duration", "nb_of_observers"],
+            observation=["size", "age_category"],
+        )
+
+    @staticmethod
+    def entity_tree():
+        def site_dict(id_base_site, id_sites_group, specifics):
+            return {
+                "id_base_site": id_base_site,
+                "id_sites_group": id_sites_group,
+                "specifics": specifics,
+            }
+
+        def visit_dict(id_base_visit, id_base_site, specifics):
+            return {
+                "id_base_visit": id_base_visit,
+                "id_base_site": id_base_site,
+                "visit_date_min": date(2023, 6, 1),
+                "specifics": specifics,
+            }
+
+        def observation_dict(id_observation, id_base_visit, specifics):
+            return {
+                "id_observation": id_observation,
+                "id_base_visit": id_base_visit,
+                "cd_nom": 259,
+                "specifics": specifics,
+            }
+
+        return EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                site_dict(1, 1, {"surface": "3000", "category": "1"}),
+                site_dict(2, 1, {"surface": "2500", "category": "2"}),
+                site_dict(3, 1, {"surface": "8000", "category": "3"}),
+            ],
+            visits=[
+                visit_dict(1, 1, {"duration": "40", "nb_of_observers": "1"}),
+                visit_dict(2, 1, {"duration": "45", "nb_of_observers": "2"}),
+                visit_dict(3, 2, {"duration": "90", "nb_of_observers": "5"}),
+                visit_dict(4, 3, {"duration": "30", "nb_of_observers": "3"}),
+                visit_dict(5, 3, {"duration": "25", "nb_of_observers": "2"}),
+            ],
+            observations=[
+                observation_dict(1, 1, {"size": "125", "age_category": "1"}),
+                observation_dict(2, 1, {"size": "107", "age_category": "3"}),
+                observation_dict(3, 2, {"size": "137", "age_category": "1"}),
+                observation_dict(4, 2, {"size": "156", "age_category": "1"}),
+                observation_dict(5, 2, {"size": "94", "age_category": "3"}),
+                observation_dict(6, 3, {"size": "132", "age_category": "1"}),
+                observation_dict(7, 4, {"size": "111", "age_category": "2"}),
+                observation_dict(8, 4, {"size": "101", "age_category": "2"}),
+                observation_dict(9, 4, {"size": "97", "age_category": "3"}),
+                observation_dict(10, 5, {"size": "164", "age_category": "1"}),
+            ],
+        )
+
+    def test_mean_of_observation_values_with_visit_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.VISIT)
+
+        assert size_means.scope == Scope.VISIT
+        size_means_by_visit = {prop.entity.id: prop.value for prop in size_means.values}
+        assert size_means_by_visit[1] == Decimal("116")
+        assert size_means_by_visit[2] == Decimal("129")
+        assert size_means_by_visit[3] == Decimal("132")
+        assert size_means_by_visit[4] == Decimal("103")
+        assert size_means_by_visit[5] == Decimal("164")
+
+    def test_mean_of_observation_values_with_site_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.SITE)
+
+        assert size_means.scope == Scope.SITE
+        size_means_by_site = {prop.entity.id: prop.value for prop in size_means.values}
+        assert size_means_by_site[1] == Decimal("123.8")
+        assert size_means_by_site[2] == Decimal("132")
+        assert size_means_by_site[3] == Decimal("118.25")
+
+    def test_mean_of_observation_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.GROUP)
+
+        assert size_means.scope == Scope.GROUP
+        group_size_mean = size_means.values[0].value
+        assert group_size_mean == Decimal("122.4")
+
+    def test_mean_of_visit_values_with_site_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        duration_means = gn_mean(visits.duration, Scope.SITE)
+
+        assert duration_means.scope == Scope.SITE
+        duration_means_by_site = {prop.entity.id: prop.value for prop in duration_means.values}
+        assert duration_means_by_site[1] == Decimal("42.5")
+        assert duration_means_by_site[2] == Decimal("90")
+        assert duration_means_by_site[3] == Decimal("27.5")
+
+    def test_mean_of_visit_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        duration_means = gn_mean(visits.duration, Scope.GROUP)
+
+        assert duration_means.scope == Scope.GROUP
+        group_duration_mean = duration_means.values[0].value
+        assert group_duration_mean == Decimal("46")
+
+    def test_mean_of_site_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        surface_means = gn_mean(sites.surface, Scope.GROUP)
+
+        assert surface_means.scope == Scope.GROUP
+        group_surface_mean = surface_means.values[0].value
+        assert group_surface_mean == Decimal("4500")
+
+    def test_weighted_mean_of_observation_values_with_visit_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.VISIT, weights=observations.age_category)
+
+        assert size_means.scope == Scope.VISIT
+        size_means_by_visit = {prop.entity.id: prop.value for prop in size_means.values}
+        assert size_means_by_visit[1] == Decimal("111.5")
+        assert size_means_by_visit[2] == Decimal("115")
+        assert size_means_by_visit[3] == Decimal("132")
+        assert size_means_by_visit[4] == Decimal("102.1428571428571428571428571")
+        assert size_means_by_visit[5] == Decimal("164")
+
+    def test_weighted_mean_of_observation_values_with_site_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.SITE, weights=observations.age_category)
+
+        assert size_means.scope == Scope.SITE
+        size_means_by_site = {prop.entity.id: prop.value for prop in size_means.values}
+        assert size_means_by_site[1] == Decimal("113.4444444444444444444444444")
+        assert size_means_by_site[2] == Decimal("132")
+        assert size_means_by_site[3] == Decimal("109.875")
+
+    def test_weighted_mean_of_observation_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        size_means = gn_mean(observations.size, Scope.GROUP, weights=observations.age_category)
+
+        assert size_means.scope == Scope.GROUP
+        group_size_mean = size_means.values[0].value
+        assert group_size_mean == Decimal("112.8888888888888888888888889")
+
+    def test_weighted_mean_of_visit_values_with_site_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        duration_means = gn_mean(visits.duration, Scope.SITE, weights=visits.nb_of_observers)
+
+        assert duration_means.scope == Scope.SITE
+        duration_means_by_site = {prop.entity.id: prop.value for prop in duration_means.values}
+        assert duration_means_by_site[1] == Decimal("43.33333333333333333333333333")
+        assert duration_means_by_site[2] == Decimal("90")
+        assert duration_means_by_site[3] == Decimal("28")
+
+    def test_weighted_mean_of_visit_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        duration_means = gn_mean(visits.duration, Scope.GROUP, weights=visits.nb_of_observers)
+
+        assert duration_means.scope == Scope.GROUP
+        group_duration_mean = duration_means.values[0].value
+        assert group_duration_mean == Decimal("55.38461538461538461538461538")
+
+    def test_weighted_mean_of_site_values_with_group_scope(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        surface_means = gn_mean(sites.surface, Scope.GROUP, weights=sites.category)
+
+        assert surface_means.scope == Scope.GROUP
+        group_surface_mean = surface_means.values[0].value
+        assert group_surface_mean == Decimal("5333.333333333333333333333333")
