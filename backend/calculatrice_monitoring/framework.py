@@ -110,7 +110,7 @@ class Visit(Entity):
         id_base_visit: int,
         visit_date_min: date,
         id_base_site: int,
-        specifics: Optional[dict],
+        specifics: Optional[dict] = None,
     ):
         self._manager = manager
         self.id = id_base_visit
@@ -139,7 +139,7 @@ class Observation(Entity):
         id_observation: int,
         cd_nom: int,
         id_base_visit: int,
-        specifics: Optional[dict],
+        specifics: Optional[dict] = None,
     ):
         self._manager = manager
         self.id = id_observation
