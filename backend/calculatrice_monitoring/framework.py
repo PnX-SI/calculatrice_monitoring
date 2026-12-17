@@ -122,6 +122,10 @@ class Visit(Entity):
                 setattr(self, prop_key, prop_value)
 
     @property
+    def group(self):
+        return self.site.group
+
+    @property
     def site(self):
         return self._manager.get_site(self.id_base_site)
 
