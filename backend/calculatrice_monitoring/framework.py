@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from functools import total_ordering
 from io import StringIO
 from typing import Any, Optional, TypeAlias
 
@@ -14,11 +15,17 @@ from calculatrice_monitoring.models import (
 )
 
 
+@total_ordering
 class Scope(Enum):
-    OBSERVATION = "observation"
-    VISIT = "visit"
-    SITE = "site"
-    GROUP = "group"
+    OBSERVATION = 0
+    VISIT = 1
+    SITE = 2
+    GROUP = 3
+
+    def __lt__(self, other):
+        if self.__class__ is other.__class__:
+            return self.value < other.value
+        return NotImplemented
 
 
 ProtocolSpecificProperties: TypeAlias = list[str]
@@ -280,7 +287,7 @@ class MonitoringCollection:
         2. the property does not exist under the protocol and the default
            AttributeError must be raised.
         """
-        monitoring_collection_name = self.scope.value + "s"
+        monitoring_collection_name = self.scope.name.lower() + "s"
         if not self.entities:
             raise NoDataError(
                 f"Cannot compute the indicator because there are no {monitoring_collection_name} "
@@ -317,7 +324,7 @@ def create_monitoring_collection(
             setattr(collection, prop_key, prop_collection)
 
     generic_props = generic_props_by_scope[scope]
-    specific_props = getattr(protocol_config, scope.value)
+    specific_props = getattr(protocol_config, scope.name.lower())
     coll = MonitoringCollection(scope=scope)
     if entities:
         install_properties(
@@ -404,7 +411,7 @@ def gn_mean(
             if prop_value.value is None:
                 # FIXME: missing value => we should fail properly here
                 continue  # for now we just skip it
-            scope_entity = getattr(prop_value.entity, scope.value)
+            scope_entity = getattr(prop_value.entity, scope.name.lower())
             scope_entities[scope_entity.id] = scope_entity
             if weights:
                 weight = fetch_prop_value(weights, prop_value.entity.id)
