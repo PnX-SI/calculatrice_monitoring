@@ -387,8 +387,8 @@ def fetch_prop_value(prop_collection: PropertyCollection, entity_id: Any) -> Any
 
 def gn_mean(
     prop_collection: PropertyCollection,
-    scope: Scope = Scope.GROUP,
-    weights: PropertyCollection = None,
+    scope: Optional[Scope] = Scope.GROUP,
+    weights: Optional[PropertyCollection] = None,
 ) -> PropertyCollection:
     """Returns a property collection with mean values of the given property at the given scope.
 
@@ -396,6 +396,20 @@ def gn_mean(
     values. If the input property has values without their corresponding weight those input values
     are silently discarded.
     """
+    if not isinstance(prop_collection, PropertyCollection):
+        raise IndicatorFrameworkError(
+            "gn_mean: 'prop_collection' argument must be a PropertyCollection"
+        )
+    if not isinstance(scope, Scope):
+        raise IndicatorFrameworkError("gn_mean: 'scope' argument must be a Scope")
+    if weights is not None and not isinstance(weights, PropertyCollection):
+        raise IndicatorFrameworkError("gn_mean: 'weights' argument must be a PropertyCollection")
+    if scope <= prop_collection.scope:
+        raise IndicatorFrameworkError(
+            "gn_mean: target scope must be greater than the PropertyCollection scope"
+        )
+    if weights and prop_collection.scope != weights.scope:
+        raise IndicatorFrameworkError("gn_mean: property and weights must have the same scope")
     sums = defaultdict(lambda: Decimal(0))
     weights_sums = defaultdict(lambda: Decimal(0))
     scope_entities = {}
@@ -403,6 +417,12 @@ def gn_mean(
         if prop_value.value is None:
             # FIXME: missing value => we should fail properly here
             continue  # for now we just skip it
+        try:
+            dvalue = Decimal(prop_value.value)
+        except decimal.InvalidOperation as error:
+            raise IndicatorFrameworkError(
+                "gn_mean: one or more values of the property are not numbers"
+            ) from error
         scope_entity = getattr(prop_value.entity, scope.name.lower())
         scope_entities[scope_entity.id] = scope_entity
         if weights:
@@ -410,10 +430,10 @@ def gn_mean(
             if weight is None:
                 continue
             dweight = Decimal(weight) / Decimal(100)
-            sums[scope_entity.id] += Decimal(prop_value.value) * dweight
+            sums[scope_entity.id] += dvalue * dweight
             weights_sums[scope_entity.id] += dweight
         else:
-            sums[scope_entity.id] += Decimal(prop_value.value)
+            sums[scope_entity.id] += dvalue
             weights_sums[scope_entity.id] += Decimal(1)
     return PropertyCollection(
         values=[

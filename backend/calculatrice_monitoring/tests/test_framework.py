@@ -580,3 +580,128 @@ class TestGnMean:
         assert surface_means.scope == Scope.GROUP
         group_surface_mean = surface_means.values[0].value
         assert group_surface_mean == Decimal("5333.333333333333333333333333")
+
+    def test_target_scope_must_be_greater_error(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        with pytest.raises(
+            IndicatorFrameworkError,
+            match="target scope must be greater than the PropertyCollection scope",
+        ):
+            gn_mean(sites.surface, Scope.VISIT)
+
+    def test_target_scope_must_be_strictly_greater_error(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        with pytest.raises(
+            IndicatorFrameworkError,
+            match="target scope must be greater than the PropertyCollection scope",
+        ):
+            gn_mean(observations.size, Scope.OBSERVATION)
+
+    def test_property_and_weights_scopes_must_match_error(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+        with pytest.raises(
+            IndicatorFrameworkError, match="property and weights must have the same scope"
+        ):
+            gn_mean(observations.size, Scope.VISIT, visits.nb_of_observers)
+
+    def test_possible_input_value_types(self):
+        protocol_config = ProtocolConfig(
+            sites_group=[],
+            site=["surface", "category"],
+            visit=[],
+            observation=[],
+        )
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {
+                    "id_base_site": 1,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": "100", "category": 1},
+                },
+                {
+                    "id_base_site": 2,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": 150.0, "category": "2"},
+                },
+                {
+                    "id_base_site": 3,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": 75, "category": 3.0},
+                },
+            ],
+            visits=[],
+            observations=[],
+        )
+
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        surface_means = gn_mean(sites.surface, Scope.GROUP, weights=sites.category)
+        group_surface_mean = surface_means.values[0].value
+        assert group_surface_mean == Decimal("104.1666666666666666666666667")
+
+    def test_property_value_must_be_number_error(self):
+        protocol_config = ProtocolConfig(
+            sites_group=[],
+            site=["surface"],
+            visit=[],
+            observation=[],
+        )
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1, "specifics": {"surface": "100"}},
+                {"id_base_site": 2, "id_sites_group": 1, "specifics": {"surface": "not a number"}},
+                {"id_base_site": 3, "id_sites_group": 1, "specifics": {"surface": "100"}},
+            ],
+            visits=[],
+            observations=[],
+        )
+
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="one or more values of the property are not numbers"
+        ):
+            gn_mean(sites.surface, Scope.GROUP)
+
+    def test_prop_collection_type_error(self):
+        with pytest.raises(
+            IndicatorFrameworkError, match="'prop_collection' argument must be a PropertyCollection"
+        ):
+            gn_mean({"foo": "bar"}, Scope.VISIT)
+
+    def test_weights_argument_type_error(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="'weights' argument must be a PropertyCollection"
+        ):
+            gn_mean(observations.size, Scope.VISIT, weights={"foo": "bar"})
+
+    def test_scope_argument_type_error(self):
+        protocol_config = self.protocol_config()
+        tree = self.entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        with pytest.raises(IndicatorFrameworkError, match="'scope' argument must be a Scope"):
+            gn_mean(observations.size, "visit")
