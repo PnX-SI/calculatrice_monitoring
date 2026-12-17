@@ -170,7 +170,7 @@ class EntityTree:
         observations: list[dict],
     ):
         self.group = Group(manager=self, **group)
-        self._groups_by_id = {self.group.id, self.group}
+        self._groups_by_id = {self.group.id: self.group}
 
         self.sites = []
         self._sites_by_id = {}
