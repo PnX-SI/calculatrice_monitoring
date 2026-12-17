@@ -151,6 +151,10 @@ class Observation(Entity):
                 setattr(self, prop_key, prop_value)
 
     @property
+    def group(self):
+        return self.site.group
+
+    @property
     def site(self):
         return self.visit.site
 
