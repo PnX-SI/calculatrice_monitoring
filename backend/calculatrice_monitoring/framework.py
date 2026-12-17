@@ -18,7 +18,7 @@ class Scope(Enum):
     OBSERVATION = "observation"
     VISIT = "visit"
     SITE = "site"
-    GLOBAL = "global"
+    GROUP = "group"
 
 
 ProtocolSpecificProperties: TypeAlias = list[str]
@@ -372,7 +372,7 @@ def fetch_prop_value(prop_collection: PropertyCollection, entity_id: Any) -> Any
 
 def gn_mean(
     prop_collection: PropertyCollection,
-    scope: Scope = Scope.GLOBAL,
+    scope: Scope = Scope.GROUP,
     weights: PropertyCollection = None,
 ) -> PropertyCollection:
     """Returns a property collection with mean values of the given property at the given scope.
@@ -381,12 +381,12 @@ def gn_mean(
     values. If the input property has values without their corresponding weight those input values
     are silently discarded.
     """
-    if scope == Scope.GLOBAL:
+    if scope == Scope.GROUP:
         moyenne = statistics.mean(
             Decimal(prop_value.value) for prop_value in prop_collection.values
         )
         return PropertyCollection(
-            values=[PropertyValue(value=moyenne, entity=ROOT)], scope=Scope.GLOBAL
+            values=[PropertyValue(value=moyenne, entity=ROOT)], scope=Scope.GROUP
         )
     else:
         sums = defaultdict(lambda: Decimal(0))
@@ -430,7 +430,7 @@ def gn_median(prop_collection: PropertyCollection) -> PropertyCollection:
             entity=ROOT,
         )
     ]
-    return PropertyCollection(values=values, scope=Scope.GLOBAL)
+    return PropertyCollection(values=values, scope=Scope.GROUP)
 
 
 def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):

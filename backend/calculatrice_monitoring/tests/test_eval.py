@@ -137,7 +137,7 @@ médiane = gn_median(moyenne)
 
         assert "médiane" in variables
         médianes = variables["médiane"]
-        assert médianes.scope == Scope.GLOBAL
+        assert médianes.scope == Scope.GROUP
         assert len(médianes.values) == 1
         médiane = médianes.values[0]
         assert médiane.value == 6.5
@@ -183,7 +183,7 @@ médiane = gn_median(moyenne)
 
         assert "médiane" in variables
         médianes = variables["médiane"]
-        assert médianes.scope == Scope.GLOBAL
+        assert médianes.scope == Scope.GROUP
         assert len(médianes.values) == 1
         médiane = médianes.values[0]
         assert médiane.value == 6.5
@@ -219,7 +219,7 @@ moyenne_durée = gn_mean(visites.durée_secondes)
 
         assert "moyenne_durée" in variables
         moyenne_durée = variables["moyenne_durée"]
-        assert moyenne_durée.scope == Scope.GLOBAL
+        assert moyenne_durée.scope == Scope.GROUP
         assert len(moyenne_durée.values) == 1
         moyenne_durée = moyenne_durée.values[0]
         assert moyenne_durée.value == 576
