@@ -430,7 +430,7 @@ def gn_mean(
             if weight is None:
                 # If the weight is missing the value is ignored
                 continue
-            dweight = Decimal(weight) / Decimal(100)
+            dweight = Decimal(weight)
             sums[scope_entity.id] += dvalue * dweight
             weights_sums[scope_entity.id] += dweight
         else:
