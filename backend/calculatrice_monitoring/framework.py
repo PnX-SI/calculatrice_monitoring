@@ -43,14 +43,6 @@ class Entity:
     pass
 
 
-class Root(Entity):
-    pass
-
-
-# ROOT is a placeholder value for the entity of PropertyValue at the "global" scope.
-ROOT = Root()
-
-
 class Group(Entity):
     id: Any
     id_sites_group: int
