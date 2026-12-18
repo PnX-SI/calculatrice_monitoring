@@ -15,7 +15,7 @@ from typing import Any
 
 import scipy
 from geonature.utils.env import db
-from gn_module_monitoring.config.repositories import get_config
+from gn_module_monitoring.config.repositories import get_config, get_config_old
 from gn_module_monitoring.monitoring.models import (
     TMonitoringModules,
     TMonitoringObservations,
@@ -44,9 +44,10 @@ class Scope(Enum):
 
 class Entity:
     def _create_props_from_model_instance(self, config, model_instance):
-        specific_props = config["specific"]
+        #specific_props = config["specific"]
         data = model_instance.data if model_instance.data else {}
-        for prop_key, _ in specific_props.items():
+        #for prop_key, _ in specific_props.items():
+        for prop_key, _ in data.items():
             setattr(self, prop_key, data.get(prop_key))
 
 
@@ -218,7 +219,8 @@ def create_monitoring_collection(
             setattr(collection, prop_key, prop_collection)
 
     generic_props = generic_props_by_scope[scope]
-    specific_props = get_config(protocol.module_code)[scope.value]["specific"].keys()
+    conf = get_config(protocol.module_code)[scope.value]
+    specific_props =  [] if not "data" in conf else conf["data"].keys()
     coll = MonitoringCollection(scope=scope)
     install_properties(collection=coll, scope=scope, entities=entities, property_list=generic_props)
     install_properties(
