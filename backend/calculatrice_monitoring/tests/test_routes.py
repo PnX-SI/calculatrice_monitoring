@@ -908,9 +908,11 @@ result = foo()
         assert response.status_code == 200
         error = response.json["error"]
         assert error["type"] == VisualizationErrorType.internal.value
+        assert "IndicatorFrameworkError" in error["message"]
+        assert "gn_median" in error["message"]
         assert (
-            error["message"]
-            == "AttributeError: 'list' object has no attribute 'values' at line 4 of campaign"
+            "'prop_collection' argument must be a PropertyCollection at line 4 of campaign"
+            in error["message"]
         )
         viz_blocks = response.json["vizBlocks"]
         assert len(viz_blocks) == 0

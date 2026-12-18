@@ -452,17 +452,51 @@ def gn_mean(
     )
 
 
-def gn_median(prop_collection: PropertyCollection) -> PropertyCollection:
-    """Returns the median value for the given property collection (for now the only implemented
-    scope is "global")."""
-    median = statistics.median([Decimal(prop_value.value) for prop_value in prop_collection.values])
-    values = [
-        PropertyValue(
-            value=median,
-            entity=ROOT,
+def gn_median(
+    prop_collection: PropertyCollection, scope: Optional[Scope] = Scope.GROUP
+) -> PropertyCollection:
+    """Returns a property collection with median values of the given property at the given scope.
+
+    Missing values are ignored.
+    """
+    if not isinstance(prop_collection, PropertyCollection):
+        raise IndicatorFrameworkError(
+            "gn_median: 'prop_collection' argument must be a PropertyCollection"
         )
-    ]
-    return PropertyCollection(values=values, scope=Scope.GROUP)
+    if not isinstance(scope, Scope):
+        raise IndicatorFrameworkError("gn_median: 'scope' argument must be a Scope")
+    if scope <= prop_collection.scope:
+        raise IndicatorFrameworkError(
+            "gn_median: target scope must be greater than the PropertyCollection scope"
+        )
+
+    parent_entities = {}
+    values_by_parent_entities = defaultdict(list)
+    for prop_value in prop_collection.values:
+        if prop_value.value is None:
+            # If the value is missing it is ignored
+            continue
+        try:
+            decimal_value = Decimal(prop_value.value)
+        except decimal.InvalidOperation as error:
+            raise IndicatorFrameworkError(
+                "gn_median: one or more values of the property are not numbers"
+            ) from error
+
+        parent_entity = getattr(prop_value.entity, scope.name.lower())
+        if parent_entity.id not in parent_entities:
+            parent_entities[parent_entity.id] = parent_entity
+        values_by_parent_entities[parent_entity.id].append(decimal_value)
+    return PropertyCollection(
+        values=[
+            PropertyValue(
+                value=statistics.median(values_by_parent_entities[scope_entity_id]),
+                entity=scope_entity,
+            )
+            for scope_entity_id, scope_entity in parent_entities.items()
+        ],
+        scope=scope,
+    )
 
 
 def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
