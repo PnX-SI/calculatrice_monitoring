@@ -415,8 +415,8 @@ def gn_mean(
     scope_entities = {}
     for prop_value in prop_collection.values:
         if prop_value.value is None:
-            # FIXME: missing value => we should fail properly here
-            continue  # for now we just skip it
+            # If the value is missing it is ignored
+            continue
         try:
             dvalue = Decimal(prop_value.value)
         except decimal.InvalidOperation as error:
@@ -428,6 +428,7 @@ def gn_mean(
         if weights:
             weight = fetch_prop_value(weights, prop_value.entity.id)
             if weight is None:
+                # If the weight is missing the value is ignored
                 continue
             dweight = Decimal(weight) / Decimal(100)
             sums[scope_entity.id] += dvalue * dweight

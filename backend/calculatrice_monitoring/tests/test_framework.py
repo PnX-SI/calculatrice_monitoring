@@ -617,6 +617,71 @@ class TestGnMean:
         ):
             gn_mean(observations.size, Scope.VISIT, visits.nb_of_observers)
 
+    def test_missing_property_value_are_ignored(self):
+        protocol_config = ProtocolConfig(
+            sites_group=[],
+            site=["surface"],
+            visit=[],
+            observation=[],
+        )
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1, "specifics": {"surface": "100"}},
+                {"id_base_site": 2, "id_sites_group": 1, "specifics": {"surface": None}},
+                {"id_base_site": 3, "id_sites_group": 1, "specifics": {"surface": "200"}},
+            ],
+            visits=[],
+            observations=[],
+        )
+
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        surface_means = gn_mean(sites.surface, Scope.GROUP)
+        group_surface_mean = surface_means.values[0].value
+        assert group_surface_mean == Decimal("150")
+
+    def test_values_with_missing_weight_are_ignored(self):
+        protocol_config = ProtocolConfig(
+            sites_group=[],
+            site=["surface", "category"],
+            visit=[],
+            observation=[],
+        )
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {
+                    "id_base_site": 1,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": "100", "category": "1"},
+                },
+                {
+                    "id_base_site": 2,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": "200", "category": None},
+                },
+                {
+                    "id_base_site": 3,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": "300", "category": "1"},
+                },
+                {
+                    "id_base_site": 4,
+                    "id_sites_group": 1,
+                    "specifics": {"surface": "400", "category": None},
+                },
+            ],
+            visits=[],
+            observations=[],
+        )
+
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        surface_means = gn_mean(sites.surface, Scope.GROUP, weights=sites.category)
+        global_surface_mean = surface_means.values[0].value
+        assert global_surface_mean == Decimal("200")
+
     def test_possible_input_value_types(self):
         protocol_config = ProtocolConfig(
             sites_group=[],
