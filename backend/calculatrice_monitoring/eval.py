@@ -37,6 +37,7 @@ from calculatrice_monitoring.framework import (
     gn_median,
     gn_multiply,
     gn_substract,
+    gn_sum,
 )
 from calculatrice_monitoring.models import (
     Indicator,
@@ -193,6 +194,7 @@ def create_context(
     context["sites"] = collections[Scope.SITE]
     context["group"] = group
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
     context["gn_add"] = gn_add
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
@@ -211,6 +213,7 @@ def create_overview_context(campaign_results):
     context["campaigns"] = campaign_results
     context["gn_mean"] = gn_mean
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["IndicatorError"] = IndicatorError
@@ -222,6 +225,7 @@ def create_statistical_tests_context(campaign_results):
     context["campaigns"] = campaign_results
     context["gn_mean"] = gn_mean
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["IndicatorError"] = IndicatorError

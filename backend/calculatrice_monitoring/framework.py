@@ -506,6 +506,54 @@ def gn_median(
     )
 
 
+def gn_sum(
+    prop_collection: PropertyCollection, scope: Optional[Scope] = Scope.GROUP
+) -> PropertyCollection:
+    """Returns a property collection with the sum of the values of the given property at the
+    given scope.
+
+    Missing values are ignored.
+    """
+    if not isinstance(prop_collection, PropertyCollection):
+        raise IndicatorFrameworkError(
+            "gn_sum: 'prop_collection' argument must be a PropertyCollection"
+        )
+    if not isinstance(scope, Scope):
+        raise IndicatorFrameworkError("gn_sum: 'scope' argument must be a Scope")
+    if scope <= prop_collection.scope:
+        raise IndicatorFrameworkError(
+            "gn_sum: target scope must be greater than the PropertyCollection scope"
+        )
+
+    parent_entities = {}
+    value_sums_by_parent_entities = defaultdict(lambda: Decimal(0))
+    for prop_value in prop_collection.values:
+        if prop_value.value is None:
+            # If the value is missing it is ignored
+            continue
+        try:
+            decimal_value = Decimal(prop_value.value)
+        except decimal.InvalidOperation as error:
+            raise IndicatorFrameworkError(
+                "gn_sum: one or more values of the property are not numbers"
+            ) from error
+
+        parent_entity = getattr(prop_value.entity, scope.name.lower())
+        if parent_entity.id not in parent_entities:
+            parent_entities[parent_entity.id] = parent_entity
+        value_sums_by_parent_entities[parent_entity.id] += decimal_value
+    return PropertyCollection(
+        values=[
+            PropertyValue(
+                value=value_sums_by_parent_entities[scope_entity_id],
+                entity=scope_entity,
+            )
+            for scope_entity_id, scope_entity in parent_entities.items()
+        ],
+        scope=scope,
+    )
+
+
 def _gn_operate(prop_collection_1, prop_collection_2, operation, op_name):
     def convert_to_decimal_number(value):
         try:

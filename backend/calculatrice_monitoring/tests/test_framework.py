@@ -17,6 +17,7 @@ from calculatrice_monitoring.framework import (
     gn_median,
     gn_multiply,
     gn_substract,
+    gn_sum,
 )
 
 
@@ -1529,3 +1530,180 @@ class TestGnMedian:
 
         with pytest.raises(IndicatorFrameworkError, match="'scope' argument must be a Scope"):
             gn_median(observations.size, "visit")
+
+
+class TestGnSum:
+    def test_sum_of_observation_values_with_visit_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        sums = gn_sum(observations.size, Scope.VISIT)
+
+        assert sums.scope == Scope.VISIT
+        sums_by_visit = {prop.entity.id: prop.value for prop in sums.values}
+        assert sums_by_visit[1] == Decimal("232")
+        assert sums_by_visit[2] == Decimal("387")
+        assert sums_by_visit[3] == Decimal("132")
+        assert sums_by_visit[4] == Decimal("309")
+        assert sums_by_visit[5] == Decimal("164")
+
+    def test_sum_of_observation_values_with_site_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        sums = gn_sum(observations.size, Scope.SITE)
+
+        assert sums.scope == Scope.SITE
+        sums_by_site = {prop.entity.id: prop.value for prop in sums.values}
+        assert sums_by_site[1] == Decimal("619")
+        assert sums_by_site[2] == Decimal("132")
+        assert sums_by_site[3] == Decimal("473")
+
+    def test_sum_of_observation_values_with_group_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        sums = gn_sum(observations.size, Scope.GROUP)
+
+        assert sums.scope == Scope.GROUP
+        assert sums.values[0].entity is tree.group
+        assert sums.values[0].value == Decimal("1224")
+
+    def test_sum_of_visit_values_with_site_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        sums = gn_sum(visits.duration, Scope.SITE)
+
+        assert sums.scope == Scope.SITE
+        sums_by_site = {prop.entity.id: prop.value for prop in sums.values}
+        assert sums_by_site[1] == Decimal("85")
+        assert sums_by_site[2] == Decimal("90")
+        assert sums_by_site[3] == Decimal("55")
+
+    def test_sum_of_visit_values_with_group_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        visits = create_monitoring_collection(protocol_config, tree.visits, Scope.VISIT)
+
+        sums = gn_sum(visits.duration, Scope.GROUP)
+
+        assert sums.scope == Scope.GROUP
+        assert sums.values[0].entity is tree.group
+        assert sums.values[0].value == Decimal("230")
+
+    def test_sum_of_site_values_with_group_scope(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        sums = gn_sum(sites.surface, Scope.GROUP)
+
+        assert sums.scope == Scope.GROUP
+        assert sums.values[0].entity is tree.group
+        assert sums.values[0].value == Decimal("13500")
+
+    def test_missing_property_value_are_ignored(self):
+        protocol_config = ProtocolConfig(sites_group=[], site=["surface"], visit=[], observation=[])
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1, "specifics": {"surface": "100"}},
+                {"id_base_site": 2, "id_sites_group": 1, "specifics": {"surface": None}},
+                {"id_base_site": 3, "id_sites_group": 1, "specifics": {"surface": "200"}},
+            ],
+            visits=[],
+            observations=[],
+        )
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        sums = gn_sum(sites.surface, Scope.GROUP)
+
+        assert sums.values[0].value == Decimal("300")
+
+    def test_possible_input_value_types(self):
+        protocol_config = ProtocolConfig(sites_group=[], site=["surface"], visit=[], observation=[])
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1, "specifics": {"surface": "100"}},
+                {"id_base_site": 2, "id_sites_group": 1, "specifics": {"surface": 150.0}},
+                {"id_base_site": 3, "id_sites_group": 1, "specifics": {"surface": 75}},
+            ],
+            visits=[],
+            observations=[],
+        )
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        sums = gn_sum(sites.surface, Scope.GROUP)
+
+        assert sums.values[0].value == Decimal("325")
+
+    def test_target_scope_must_be_greater_error(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        with pytest.raises(
+            IndicatorFrameworkError,
+            match="target scope must be greater than the PropertyCollection scope",
+        ):
+            gn_sum(sites.surface, Scope.VISIT)
+
+    def test_target_scope_must_be_strictly_greater_error(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        with pytest.raises(
+            IndicatorFrameworkError,
+            match="target scope must be greater than the PropertyCollection scope",
+        ):
+            gn_sum(observations.size, Scope.OBSERVATION)
+
+    def test_property_value_must_be_number_error(self):
+        protocol_config = ProtocolConfig(sites_group=[], site=["surface"], visit=[], observation=[])
+        tree = EntityTree(
+            group={"id_sites_group": 1},
+            sites=[
+                {"id_base_site": 1, "id_sites_group": 1, "specifics": {"surface": "100"}},
+                {"id_base_site": 2, "id_sites_group": 1, "specifics": {"surface": "not a number"}},
+                {"id_base_site": 3, "id_sites_group": 1, "specifics": {"surface": "100"}},
+            ],
+            visits=[],
+            observations=[],
+        )
+        sites = create_monitoring_collection(protocol_config, tree.sites, Scope.SITE)
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="one or more values of the property are not numbers"
+        ):
+            gn_sum(sites.surface, Scope.GROUP)
+
+    def test_prop_collection_type_error(self):
+        with pytest.raises(
+            IndicatorFrameworkError, match="'prop_collection' argument must be a PropertyCollection"
+        ):
+            gn_sum({"foo": "bar"}, Scope.VISIT)
+
+    def test_scope_argument_type_error(self):
+        protocol_config = full_protocol_config()
+        tree = full_entity_tree()
+        observations = create_monitoring_collection(
+            protocol_config, tree.observations, Scope.OBSERVATION
+        )
+
+        with pytest.raises(IndicatorFrameworkError, match="'scope' argument must be a Scope"):
+            gn_sum(observations.size, "visit")
