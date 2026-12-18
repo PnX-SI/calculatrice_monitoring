@@ -31,9 +31,12 @@ from calculatrice_monitoring.framework import (
     Visit,
     create_monitoring_collection,
     gn_add,
+    gn_divide,
     gn_extract,
     gn_mean,
     gn_median,
+    gn_multiply,
+    gn_substract,
 )
 from calculatrice_monitoring.models import (
     Indicator,
@@ -194,6 +197,9 @@ def create_context(
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["gn_add"] = gn_add
+    context["gn_substract"] = gn_substract
+    context["gn_multiply"] = gn_multiply
+    context["gn_divide"] = gn_divide
     context["IndicatorError"] = IndicatorError
     for rf in reference_tables:
         context[rf.code] = rf

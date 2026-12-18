@@ -506,25 +506,25 @@ def gn_median(
     )
 
 
-def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
+def _gn_operate(prop_collection_1, prop_collection_2, operation, op_name):
     def convert_to_decimal_number(value):
         try:
             return Decimal(str(value))
         except decimal.InvalidOperation as error:
             raise IndicatorFrameworkError(
-                f"gn_add: values must be numbers or convertible to numbers. {value1} received."
+                f"{op_name}: values must be numbers or convertible to numbers. {value} received."
             ) from error
 
     if prop_collection_1.scope != prop_collection_2.scope:
         raise IndicatorFrameworkError(
-            "gn_add: both property collections should have the same scope"
+            f"{op_name}: both property collections should have the same scope"
         )
 
     entities_set_1 = {value.entity for value in prop_collection_1.values}
     entities_set_2 = {value.entity for value in prop_collection_2.values}
     if entities_set_1 != entities_set_2:
         raise IndicatorFrameworkError(
-            "gn_add: both property collections should hold the same entities"
+            f"{op_name}: both property collections should hold the same entities"
         )
 
     values = []
@@ -536,13 +536,9 @@ def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCol
         if prop_value_1.value is None or prop_value_2.value is None:
             new_value = None
         else:
-            value1 = prop_value_1.value
-            if type(value1) is not int:
-                value1 = convert_to_decimal_number(value1)
-            value2 = prop_value_2.value
-            if type(value2) is not int:
-                value2 = convert_to_decimal_number(value2)
-            new_value = value1 + value2
+            value1 = convert_to_decimal_number(prop_value_1.value)
+            value2 = convert_to_decimal_number(prop_value_2.value)
+            new_value = operation(value1, value2)
         values.append(
             PropertyValue(
                 value=new_value,
@@ -550,6 +546,27 @@ def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCol
             )
         )
     return PropertyCollection(values=values, scope=prop_collection_1.scope)
+
+
+def gn_add(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
+    return _gn_operate(prop_collection_1, prop_collection_2, lambda a, b: a + b, "gn_add")
+
+
+def gn_substract(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
+    return _gn_operate(prop_collection_1, prop_collection_2, lambda a, b: a - b, "gn_substract")
+
+
+def gn_multiply(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
+    return _gn_operate(prop_collection_1, prop_collection_2, lambda a, b: a * b, "gn_multiply")
+
+
+def gn_divide(prop_collection_1: PropertyCollection, prop_collection_2: PropertyCollection):
+    def divide(a, b):
+        if b == Decimal("0"):
+            raise IndicatorFrameworkError("gn_divide: division by zero")
+        return a / b
+
+    return _gn_operate(prop_collection_1, prop_collection_2, divide, "gn_divide")
 
 
 class IndicatorError(Exception):
