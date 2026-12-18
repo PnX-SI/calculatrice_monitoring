@@ -1,17 +1,11 @@
 # ruff: noqa: N802  # (N802=Function name should be lowercase)
 # ruff: noqa: PLC2401  # (PLC2401=Function name contains a non-ASCII character)
 import collections
-import csv
 import enum
-import statistics
 import traceback
-from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
-from enum import Enum
-from io import StringIO
-from typing import Any
 
 import scipy
 from geonature.utils.env import db
@@ -25,6 +19,26 @@ from gn_module_monitoring.monitoring.models import (
 )
 from marshmallow import ValidationError
 
+from calculatrice_monitoring.framework import (
+    EntityTree,
+    Group,
+    IndicatorError,
+    MonitoringCollection,
+    Observation,
+    ProtocolConfig,
+    Scope,
+    Site,
+    Visit,
+    create_monitoring_collection,
+    gn_add,
+    gn_divide,
+    gn_extract,
+    gn_mean,
+    gn_median,
+    gn_multiply,
+    gn_substract,
+    gn_sum,
+)
 from calculatrice_monitoring.models import (
     Indicator,
     ReferenceTable,
@@ -35,197 +49,61 @@ from calculatrice_monitoring.models import (
 from calculatrice_monitoring.schemas import HeadersAndRowsSchema, VizDataSchema
 
 
-class Scope(Enum):
-    OBSERVATION = "observation"
-    VISIT = "visit"
-    SITE = "site"
-    GLOBAL = "global"
+def _get_props_from_model_instance(config, model_instance):
+    props_dict = {}
+    specific_props = config["specific"]
+    data = model_instance.data if model_instance.data else {}
+    for prop_key, _ in specific_props.items():
+        props_dict[prop_key] = data.get(prop_key)
+    return props_dict
 
 
-class Entity:
-    def _create_props_from_model_instance(self, config, model_instance):
-        specific_props = config["specific"]
-        data = model_instance.data if model_instance.data else {}
-        for prop_key, _ in specific_props.items():
-            setattr(self, prop_key, data.get(prop_key))
+def get_protocol_config(protocol: TMonitoringModules) -> ProtocolConfig:
+    full_config = get_config(protocol.module_code)
+    properties = {
+        level: list(full_config[level]["specific"].keys())
+        for level in ["sites_group", "site", "visit", "observation"]
+    }
+    return ProtocolConfig(**properties)
 
 
-class Root(Entity):
-    pass
-
-
-# ROOT is a placeholder value for the entity of PropertyValue at the "global" scope.
-ROOT = Root()
-
-
-class Group(Entity):
-    id: Any
-    id_sites_group: int
-    sites_group_name: str
-
-    def __init__(self, protocol, group_model_instance: TMonitoringSitesGroups):
-        self.id_sites_group = group_model_instance.id_sites_group
-        self.sites_group_name = group_model_instance.sites_group_name
-        self.id = self.id_sites_group
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props["sites_group"], group_model_instance)
-
-
-class Site(Entity):
-    id: Any
-    id_base_site: int
-    base_site_name: str
-
-    def __init__(self, protocol, site_model_instance):
-        self.id_base_site = site_model_instance.id_base_site
-        self.base_site_name = site_model_instance.base_site_name
-        self.id = self.id_base_site
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props[Scope.SITE.value], site_model_instance)
-
-
-def get_site(protocol, site_id) -> Site:
-    site_model_instance = db.session.scalar(
-        db.select(TMonitoringSites).filter(TMonitoringSites.id_base_site == site_id)
-    )
-    return Site(protocol, site_model_instance)
-
-
-class Visit(Entity):
-    id: Any
-    id_base_visit: int
-    id_base_site: int
-    visit_date_min: date
-
-    def __init__(self, protocol, visit_model_instance):
-        self.id_base_visit = visit_model_instance.id_base_visit
-        self.visit_date_min = visit_model_instance.visit_date_min
-        self.id_base_site = visit_model_instance.id_base_site
-        self.id = self.id_base_visit
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(props[Scope.VISIT.value], visit_model_instance)
-
-
-def get_visit(protocol, visit_id) -> Visit:
-    visit_model_instance = db.session.scalar(
-        db.select(TMonitoringVisits).filter(TMonitoringVisits.id_base_visit == visit_id)
-    )
-    return Visit(protocol, visit_model_instance)
-
-
-class Observation(Entity):
-    id: Any
-    visit: Entity
-    site: Entity
-    cd_nom: int
-
-    def __init__(self, protocol, observation_model_instance):
-        self.id = observation_model_instance.id_observation
-        self.visit = get_visit(protocol, observation_model_instance.id_base_visit)
-        self.site = get_site(protocol, self.visit.id_base_site)
-        self.cd_nom = observation_model_instance.cd_nom
-        props = get_config(protocol.module_code)
-        self._create_props_from_model_instance(
-            props[Scope.OBSERVATION.value], observation_model_instance
-        )
-
-
-class PropertyValue:
-    value: Any
-    entity: Entity
-
-    def __init__(self, value, entity):
-        self.value = value
-        self.entity = entity
-
-
-class PropertyCollection:
-    values: list[PropertyValue]
-    scope: Scope
-
-    def __init__(self, values, scope):
-        self.values = values
-        self.scope = scope
-
-
-class MonitoringCollection:
-    """MonitoringCollection instances are the entry points to data for indicator codes. The
-    following MonitoringCollections will be available:
-
-    - observations
-    - visits (not implemented yet)
-    - sites (not implemented yet)
-    - (groups)
-
-    A MonitoringCollection instance bears a scope and the corresponding PropertyCollections. For
-    instance 'abondance' and 'cd_nom' for the scope "observations".
-    """
-
-    scope: Scope
-
-    def __init__(self, scope):
-        self.scope = scope
-        # property collections are added in create function.
-
-    def __len__(self):
-        return len(self.entities)
-
-
-generic_props_by_scope = {
-    Scope.OBSERVATION: [
-        "cd_nom",
-    ],
-    Scope.VISIT: [
-        "visit_date_min",
-    ],
-    Scope.SITE: ["base_site_name"],
-}
-
-
-def create_monitoring_collection(
+def build_entity_tree_from_monitoring_objects(
     protocol: TMonitoringModules,
-    entities: list[Entity],
-    scope: Scope,
-) -> MonitoringCollection:
-    """Given a list of observation model instances it returns the corresponding
-    MonitoringCollection object.
+    group: TMonitoringSitesGroups,
+    sites: list[TMonitoringSites],
+    visits: list[TMonitoringVisits],
+    observations: list[TMonitoringObservations],
+) -> EntityTree:
+    config = get_config(protocol.module_code)
 
-    For now the MonitoringCollection observations exposes the following PropertyCollection:
+    def monitoring_object_to_dict(level, obj, fields) -> dict:
+        row = {field: getattr(obj, field) for field in fields}
+        row["specifics"] = _get_props_from_model_instance(config[level], obj)
+        return row
 
-    - abondance
-    - cd_nom
-
-    This is temporary as PropertyCollections creation should be dynamic, depending on generic and
-    protocol-specific properties of monitoring objects.
-    """
-
-    def create_prop_collection_from_entities(instances, scope, propname):
-        values = []
-        for instance in instances:
-            values.append(
-                PropertyValue(
-                    value=getattr(instance, propname),
-                    entity=instance,
-                )
+    return EntityTree(
+        group=monitoring_object_to_dict(
+            "sites_group", group, ["id_sites_group", "sites_group_name"]
+        ),
+        sites=[
+            monitoring_object_to_dict(
+                "site", site, ["id_base_site", "id_sites_group", "base_site_name"]
             )
-        return PropertyCollection(values=values, scope=scope)
-
-    def install_properties(collection, scope, entities, property_list):
-        for prop_key in property_list:
-            prop_collection = create_prop_collection_from_entities(
-                instances=entities, scope=scope, propname=prop_key
+            for site in sites
+        ],
+        visits=[
+            monitoring_object_to_dict(
+                "visit", visit, ["id_base_visit", "id_base_site", "visit_date_min"]
             )
-            setattr(collection, prop_key, prop_collection)
-
-    generic_props = generic_props_by_scope[scope]
-    specific_props = get_config(protocol.module_code)[scope.value]["specific"].keys()
-    coll = MonitoringCollection(scope=scope)
-    install_properties(collection=coll, scope=scope, entities=entities, property_list=generic_props)
-    install_properties(
-        collection=coll, scope=scope, entities=entities, property_list=specific_props
+            for visit in visits
+        ],
+        observations=[
+            monitoring_object_to_dict(
+                "observation", observation, ["id_observation", "id_base_visit", "cd_nom"]
+            )
+            for observation in observations
+        ],
     )
-    coll.entities = entities
-    return coll
 
 
 @dataclass
@@ -259,109 +137,6 @@ class VizData:
     labels: list[str]
 
 
-# --- UTILITY FUNCTIONS INJECTED IN EVAL CONTEXT ---
-
-
-def _build_table(data, origin_field, target_field):
-    # TODO : how to check for the columns?
-    reader = csv.DictReader(StringIO(data))
-    lookup = {}
-    for row in reader:
-        if not row[origin_field] or not row[target_field]:
-            continue
-        lookup[row[origin_field]] = row[target_field]
-    return lookup
-
-
-def gn_extract(
-    ref_table: ReferenceTable, origin_field: str, target_field: str, properties: PropertyCollection
-):
-    values = []
-    lookup_map = _build_table(ref_table.data, origin_field, target_field)
-    for prop in properties.values:
-        values.append(
-            PropertyValue(
-                value=lookup_map.get(str(prop.value)),
-                entity=prop.entity,
-            )
-        )
-    return PropertyCollection(values=values, scope=properties.scope)
-
-
-def fetch_prop_value(prop_collection: PropertyCollection, entity_id: Any) -> Any:
-    """Look into the PropertyCollection for the PropertyValue corresponding to the entity ID.
-
-    :return: the value of the PropertyValue if found else None
-    """
-    for prop_value in prop_collection.values:
-        if prop_value.entity.id == entity_id:
-            return prop_value.value
-    return None
-
-
-def gn_mean(
-    prop_collection: PropertyCollection,
-    scope: Scope = Scope.GLOBAL,
-    weights: PropertyCollection = None,
-) -> PropertyCollection:
-    """Returns a property collection with mean values of the given property at the given scope.
-
-    If a property collection is provided for the weights the function returns the weighted mean
-    values. If the input property has values without their corresponding weight those input values
-    are silently discarded.
-    """
-    if scope == Scope.GLOBAL:
-        moyenne = statistics.mean(
-            Decimal(prop_value.value) for prop_value in prop_collection.values
-        )
-        return PropertyCollection(
-            values=[PropertyValue(value=moyenne, entity=ROOT)], scope=Scope.GLOBAL
-        )
-    else:
-        sums = defaultdict(lambda: Decimal(0))
-        weights_sums = defaultdict(lambda: Decimal(0))
-        scope_entities = {}
-        for prop_value in prop_collection.values:
-            if prop_value.value is None:
-                # FIXME: missing value => we should fail properly here
-                continue  # for now we just skip it
-            scope_entity = getattr(prop_value.entity, scope.value)
-            scope_entities[scope_entity.id] = scope_entity
-            if weights:
-                weight = fetch_prop_value(weights, prop_value.entity.id)
-                if weight is None:
-                    continue
-                dweight = Decimal(weight) / Decimal(100)
-                sums[scope_entity.id] += Decimal(prop_value.value) * dweight
-                weights_sums[scope_entity.id] += dweight
-            else:
-                sums[scope_entity.id] += Decimal(prop_value.value)
-                weights_sums[scope_entity.id] += Decimal(1)
-        return PropertyCollection(
-            values=[
-                PropertyValue(
-                    value=sums[scope_entity_id] / weights_sums[scope_entity_id],
-                    entity=scope_entity,
-                )
-                for scope_entity_id, scope_entity in scope_entities.items()
-            ],
-            scope=scope,
-        )
-
-
-def gn_median(prop_collection: PropertyCollection) -> PropertyCollection:
-    """Returns the median value for the given property collection (for now the only implemented
-    scope is "global")."""
-    median = statistics.median([Decimal(prop_value.value) for prop_value in prop_collection.values])
-    values = [
-        PropertyValue(
-            value=median,
-            entity=ROOT,
-        )
-    ]
-    return PropertyCollection(values=values, scope=Scope.GLOBAL)
-
-
 # --- VISUALIZE FUNCTION AND SUB-FUNCTIONS ---
 
 
@@ -371,21 +146,18 @@ def create_monitoring_collections(
     visits: list[Visit],
     sites: list[Site],
 ) -> dict[Scope, MonitoringCollection]:
+    protocol_config = get_protocol_config(protocol)
     return {
         Scope.OBSERVATION: create_monitoring_collection(
-            protocol=protocol, entities=observations, scope=Scope.OBSERVATION
+            protocol_config=protocol_config, entities=observations, scope=Scope.OBSERVATION
         ),
         Scope.VISIT: create_monitoring_collection(
-            protocol=protocol, entities=visits, scope=Scope.VISIT
+            protocol_config=protocol_config, entities=visits, scope=Scope.VISIT
         ),
         Scope.SITE: create_monitoring_collection(
-            protocol=protocol, entities=sites, scope=Scope.SITE
+            protocol_config=protocol_config, entities=sites, scope=Scope.SITE
         ),
     }
-
-
-class IndicatorError(Exception):
-    pass
 
 
 class UnexpectedIndicatorErrorScope(enum.Enum):
@@ -422,8 +194,14 @@ def create_context(
     context["sites"] = collections[Scope.SITE]
     context["group"] = group
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
+    context["gn_add"] = gn_add
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
+    context["gn_add"] = gn_add
+    context["gn_substract"] = gn_substract
+    context["gn_multiply"] = gn_multiply
+    context["gn_divide"] = gn_divide
     context["IndicatorError"] = IndicatorError
     for rf in reference_tables:
         context[rf.code] = rf
@@ -435,6 +213,7 @@ def create_overview_context(campaign_results):
     context["campaigns"] = campaign_results
     context["gn_mean"] = gn_mean
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["IndicatorError"] = IndicatorError
@@ -446,6 +225,7 @@ def create_statistical_tests_context(campaign_results):
     context["campaigns"] = campaign_results
     context["gn_mean"] = gn_mean
     context["gn_median"] = gn_median
+    context["gn_sum"] = gn_sum
     context["Scope"] = Scope
     context["gn_extract"] = gn_extract
     context["IndicatorError"] = IndicatorError
@@ -597,16 +377,13 @@ def evaluate_campaign(
 ):
     code = indicator.source_code
 
-    group = Group(indicator.protocol, monitoring_sites_group)
-
     monitoring_sites = db.session.scalars(
         db.select(TMonitoringSites).filter(
             TMonitoringSites.id_sites_group == monitoring_sites_group.id_sites_group
         )
     ).all()
 
-    sites = [Site(indicator.protocol, obj) for obj in monitoring_sites]
-    sites_ids = [site.id_base_site for site in sites]
+    sites_ids = [site.id_base_site for site in monitoring_sites]
 
     visits_query = (
         db.select(TMonitoringVisits)
@@ -621,10 +398,19 @@ def evaluate_campaign(
             [visit.id_base_visit for visit in monitoring_visits]
         )
     )
-    observations = [
-        Observation(indicator.protocol, obj) for obj in db.session.scalars(observations_query).all()
-    ]
-    visits = [Visit(indicator.protocol, obj) for obj in monitoring_visits]
+    monitoring_observations = db.session.scalars(observations_query).all()
+
+    entity_tree = build_entity_tree_from_monitoring_objects(
+        indicator.protocol,
+        monitoring_sites_group,
+        monitoring_sites,
+        monitoring_visits,
+        monitoring_observations,
+    )
+    group = entity_tree.group
+    sites = entity_tree.sites
+    visits = entity_tree.visits
+    observations = entity_tree.observations
 
     collections = create_monitoring_collections(indicator.protocol, observations, visits, sites)
     context = create_context(group, collections, indicator.reference_tables)

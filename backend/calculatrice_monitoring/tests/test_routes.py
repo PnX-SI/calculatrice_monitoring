@@ -908,9 +908,93 @@ result = foo()
         assert response.status_code == 200
         error = response.json["error"]
         assert error["type"] == VisualizationErrorType.internal.value
+        assert "IndicatorFrameworkError" in error["message"]
+        assert "gn_median" in error["message"]
+        assert (
+            "'prop_collection' argument must be a PropertyCollection at line 4 of campaign"
+            in error["message"]
+        )
+        viz_blocks = response.json["vizBlocks"]
+        assert len(viz_blocks) == 0
+
+    @pytest.mark.usefixtures(
+        "calculatrice_permissions",
+        "more_monitoring_objects",
+    )
+    def test_get_visualization_of_indicator_as_gestionnaire_no_data_error(
+        self, client, users, monitoring_objects, protocols
+    ):
+        flore_protocol = protocols["mheo_flore_test"]
+        with db.session.begin_nested():
+            indicator = Indicator(
+                name="dummy indicator testing no data error",
+                id_protocol=flore_protocol.id_module,
+                source_code="""# There are sites
+site_prop = sites.superficie_mètres_carrés
+# But no visits for those dates -> should fail
+visit_prop = visites.durée_secondes
+    """,
+            )
+            db.session.add(indicator)
+
+        set_logged_user(client, users["gestionnaire"])
+        sites_group = self._get_sites_group(monitoring_objects)
+        response = client.post(
+            url_for(
+                "calculatrice.get_indicator_visualization", indicator_id=indicator.id_indicator
+            ),
+            data={
+                "sites_group_id": sites_group.id_sites_group,
+                "campaigns": [{"start_date": "2098-01-01", "end_date": "2099-12-31"}],
+                "viz_type": "campaign",
+            },
+        )
+        assert response.status_code == 200
+        error = response.json["error"]
+        assert error["type"] == VisualizationErrorType.public.value
         assert (
             error["message"]
-            == "AttributeError: 'list' object has no attribute 'values' at line 4 of campaign"
+            == "Cannot compute the indicator because there are no visits for the given parameters"
+        )
+        viz_blocks = response.json["vizBlocks"]
+        assert len(viz_blocks) == 0
+
+    @pytest.mark.usefixtures(
+        "calculatrice_permissions",
+        "more_monitoring_objects",
+    )
+    def test_get_visualization_of_indicator_no_property_error(
+        self, client, users, monitoring_objects, protocols
+    ):
+        flore_protocol = protocols["mheo_flore_test"]
+        with db.session.begin_nested():
+            indicator = Indicator(
+                name="dummy indicator testing no property error",
+                id_protocol=flore_protocol.id_module,
+                source_code="""# The foo property does not exist
+prop = sites.foo
+    """,
+            )
+            db.session.add(indicator)
+
+        set_logged_user(client, users["admin"])
+        sites_group = self._get_sites_group(monitoring_objects)
+        response = client.post(
+            url_for(
+                "calculatrice.get_indicator_visualization", indicator_id=indicator.id_indicator
+            ),
+            data={
+                "sites_group_id": sites_group.id_sites_group,
+                "campaigns": [{"start_date": "2023-01-01", "end_date": "2023-12-31"}],
+                "viz_type": "campaign",
+            },
+        )
+        assert response.status_code == 200
+        error = response.json["error"]
+        assert error["type"] == VisualizationErrorType.internal.value
+        assert error["message"] == (
+            "AttributeError: 'MonitoringCollection' object 'sites' has no property 'foo' "
+            "at line 2 of campaign"
         )
         viz_blocks = response.json["vizBlocks"]
         assert len(viz_blocks) == 0
@@ -993,6 +1077,46 @@ result = foo()
         assert "unknown_variable" in error["message"]
         assert "does not exist" in error["message"]
         assert response.json["vizBlocks"] == []
+
+    @pytest.mark.usefixtures(
+        "calculatrice_permissions",
+        "more_monitoring_objects",
+    )
+    def test_get_visualization_of_indicator_internal_framework_error(
+        self, client, users, monitoring_objects, protocols
+    ):
+        flore_protocol = protocols["mheo_flore_test"]
+        with db.session.begin_nested():
+            indicator = Indicator(
+                name="dummy indicator raising a framework error",
+                id_protocol=flore_protocol.id_module,
+                source_code="""site_prop = sites.superficie_mètres_carrés
+visit_prop = visites.durée_secondes
+gn_add(site_prop, visit_prop)
+                """,
+            )
+            db.session.add(indicator)
+
+        set_logged_user(client, users["admin"])
+        sites_group = self._get_sites_group(monitoring_objects)
+        response = client.post(
+            url_for(
+                "calculatrice.get_indicator_visualization", indicator_id=indicator.id_indicator
+            ),
+            data={
+                "sites_group_id": sites_group.id_sites_group,
+                "campaigns": [{"start_date": "2023-01-01", "end_date": "2023-12-31"}],
+                "viz_type": "campaign",
+            },
+        )
+
+        assert response.status_code == 200
+        error = response.json["error"]
+        assert error["type"] == VisualizationErrorType.internal.value
+        assert "IndicatorFrameworkError" in error["message"]
+        assert "gn_add: both property collections should have the same scope" in error["message"]
+        viz_blocks = response.json["vizBlocks"]
+        assert len(viz_blocks) == 0
 
     @pytest.mark.usefixtures(
         "calculatrice_permissions",

@@ -299,7 +299,7 @@
                   </p>
                   <h4>Syntaxe</h4>
                   <p>
-                    <code>gn_mean(properties [, scope=Scope.GLOBAL] [, weigths=None])</code>
+                    <code>gn_mean(properties [, scope=Scope.GROUP] [, weigths=None])</code>
                   </p>
                   <p>[ ] indique des éléments optionnels</p>
                   <h4>Arguments</h4>
@@ -368,7 +368,7 @@
                   </p>
                   <h4>Syntaxe</h4>
                   <p>
-                    <code>gn_median(properties [, scope=Scope.GLOBAL])</code>
+                    <code>gn_median(properties [, scope=Scope.GROUP])</code>
                   </p>
                   <p>[ ] indique des éléments optionnels</p>
                   <h4>Arguments</h4>
@@ -401,6 +401,59 @@
                     L'objet retourné est une
                     <code>PropertyCollection</code>
                     de scope VISIT avec pour valeurs les médianes des scores pour chaque visite.
+                  </p>
+                </mat-expansion-panel>
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title
+                      class="object-name"
+                      (click)="insertCode('gn_sum'); $event.stopPropagation()"
+                    >
+                      gn_sum
+                    </mat-panel-title>
+                  </mat-expansion-panel-header>
+                  <p>
+                    La fonction
+                    <code>gn_sum</code>
+                    retourne les sommes des valeurs selon un scope pour un objet
+                    <code>PropertyCollection</code>
+                    .
+                  </p>
+                  <h4>Syntaxe</h4>
+                  <p>
+                    <code>gn_sum(properties [, scope=Scope.GROUP])</code>
+                  </p>
+                  <p>[ ] indique des éléments optionnels</p>
+                  <h4>Arguments</h4>
+                  <dl>
+                    <dt>properties</dt>
+                    <dd>
+                      Un objet
+                      <code>PropertyCollection</code>
+                      avec des valeurs numériques.
+                    </dd>
+                    <dt>scope</dt>
+                    <dd>
+                      Le scope sur lequel calculer les sommes. Il doit être supérieur au scope de la
+                      propriété.
+                    </dd>
+                  </dl>
+                  <h4>Exemples</h4>
+                  <p>
+                    Somme des abondances observées par visite (en admettant que le protocole cible
+                    ait une propriété
+                    <code>abondance</code>
+                    au niveau des observations).
+                  </p>
+                  <p>
+                    <code>
+                      abondances_totales = gn_sum(observations.abondance, scope=Scope.VISIT)
+                    </code>
+                  </p>
+                  <p>
+                    L'objet retourné est une
+                    <code>PropertyCollection</code>
+                    de scope VISIT avec pour valeurs les sommes des abondances pour chaque visite.
                   </p>
                 </mat-expansion-panel>
                 <mat-expansion-panel>
@@ -467,6 +520,216 @@
                     .
                   </p>
                 </mat-expansion-panel>
+                <ng-container *ngIf="scope === 'campaign'">
+                  <mat-expansion-panel>
+                    <mat-expansion-panel-header>
+                      <mat-panel-title
+                        class="object-name"
+                        (click)="insertCode('gn_add'); $event.stopPropagation()"
+                      >
+                        gn_add
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <p>
+                      La fonction
+                      <code>gn_add</code>
+                      retourne la somme, valeur par valeur, de deux objets
+                      <code>PropertyCollection</code>
+                      , soit
+                      <code>properties_1 + properties_2</code>
+                      .
+                    </p>
+                    <h4>Syntaxe</h4>
+                    <p>
+                      <code>gn_add(properties_1, properties_2)</code>
+                    </p>
+                    <h4>Arguments</h4>
+                    <dl>
+                      <dt>properties_1, properties_2</dt>
+                      <dd>
+                        Deux objets
+                        <code>PropertyCollection</code>
+                        avec des valeurs numériques. Ils doivent avoir le même scope et porter sur
+                        les mêmes entités.
+                      </dd>
+                    </dl>
+                    <h4>Exemples</h4>
+                    <p>
+                      Somme de deux propriétés par visite (en admettant que le protocole cible ait
+                      les propriétés
+                      <code>valeur_1</code>
+                      et
+                      <code>valeur_2</code>
+                      au niveau des visites).
+                    </p>
+                    <p>
+                      <code>totaux = gn_add(visites.valeur_1, visites.valeur_2)</code>
+                    </p>
+                    <p>
+                      L'objet retourné est une
+                      <code>PropertyCollection</code>
+                      de même scope avec pour valeurs les sommes pour chaque visite. Si l'une des
+                      deux valeurs est manquante, le résultat est vide.
+                    </p>
+                  </mat-expansion-panel>
+
+                  <mat-expansion-panel>
+                    <mat-expansion-panel-header>
+                      <mat-panel-title
+                        class="object-name"
+                        (click)="insertCode('gn_substract'); $event.stopPropagation()"
+                      >
+                        gn_substract
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <p>
+                      La fonction
+                      <code>gn_substract</code>
+                      retourne la différence, valeur par valeur, de deux objets
+                      <code>PropertyCollection</code>
+                      , soit
+                      <code>properties_1 - properties_2</code>
+                      .
+                    </p>
+                    <h4>Syntaxe</h4>
+                    <p>
+                      <code>gn_substract(properties_1, properties_2)</code>
+                    </p>
+                    <h4>Arguments</h4>
+                    <dl>
+                      <dt>properties_1, properties_2</dt>
+                      <dd>
+                        Deux objets
+                        <code>PropertyCollection</code>
+                        avec des valeurs numériques. Ils doivent avoir le même scope et porter sur
+                        les mêmes entités.
+                      </dd>
+                    </dl>
+                    <h4>Exemples</h4>
+                    <p>
+                      Différence de deux propriétés par visite (en admettant que le protocole cible
+                      ait les propriétés
+                      <code>valeur_1</code>
+                      et
+                      <code>valeur_2</code>
+                      au niveau des visites).
+                    </p>
+                    <p>
+                      <code>différences = gn_substract(visites.valeur_1, visites.valeur_2)</code>
+                    </p>
+                    <p>
+                      L'objet retourné est une
+                      <code>PropertyCollection</code>
+                      de même scope avec pour valeurs les différences pour chaque visite. Si l'une
+                      des deux valeurs est manquante, le résultat est vide.
+                    </p>
+                  </mat-expansion-panel>
+
+                  <mat-expansion-panel>
+                    <mat-expansion-panel-header>
+                      <mat-panel-title
+                        class="object-name"
+                        (click)="insertCode('gn_multiply'); $event.stopPropagation()"
+                      >
+                        gn_multiply
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <p>
+                      La fonction
+                      <code>gn_multiply</code>
+                      retourne le produit, valeur par valeur, de deux objets
+                      <code>PropertyCollection</code>
+                      , soit
+                      <code>properties_1 * properties_2</code>
+                      .
+                    </p>
+                    <h4>Syntaxe</h4>
+                    <p>
+                      <code>gn_multiply(properties_1, properties_2)</code>
+                    </p>
+                    <h4>Arguments</h4>
+                    <dl>
+                      <dt>properties_1, properties_2</dt>
+                      <dd>
+                        Deux objets
+                        <code>PropertyCollection</code>
+                        avec des valeurs numériques. Ils doivent avoir le même scope et porter sur
+                        les mêmes entités.
+                      </dd>
+                    </dl>
+                    <h4>Exemples</h4>
+                    <p>
+                      Produit de deux propriétés par visite (en admettant que le protocole cible ait
+                      les propriétés
+                      <code>valeur_1</code>
+                      et
+                      <code>valeur_2</code>
+                      au niveau des visites).
+                    </p>
+                    <p>
+                      <code>produits = gn_multiply(visites.valeur_1, visites.valeur_2)</code>
+                    </p>
+                    <p>
+                      L'objet retourné est une
+                      <code>PropertyCollection</code>
+                      de même scope avec pour valeurs les produits pour chaque visite. Si l'une des
+                      deux valeurs est manquante, le résultat est vide.
+                    </p>
+                  </mat-expansion-panel>
+
+                  <mat-expansion-panel>
+                    <mat-expansion-panel-header>
+                      <mat-panel-title
+                        class="object-name"
+                        (click)="insertCode('gn_divide'); $event.stopPropagation()"
+                      >
+                        gn_divide
+                      </mat-panel-title>
+                    </mat-expansion-panel-header>
+                    <p>
+                      La fonction
+                      <code>gn_divide</code>
+                      retourne le quotient, valeur par valeur, de deux objets
+                      <code>PropertyCollection</code>
+                      , soit
+                      <code>properties_1 / properties_2</code>
+                      .
+                    </p>
+                    <h4>Syntaxe</h4>
+                    <p>
+                      <code>gn_divide(properties_1, properties_2)</code>
+                    </p>
+                    <h4>Arguments</h4>
+                    <dl>
+                      <dt>properties_1, properties_2</dt>
+                      <dd>
+                        Deux objets
+                        <code>PropertyCollection</code>
+                        avec des valeurs numériques. Ils doivent avoir le même scope et porter sur
+                        les mêmes entités.
+                      </dd>
+                    </dl>
+                    <h4>Exemples</h4>
+                    <p>
+                      Quotient de deux propriétés par visite (en admettant que le protocole cible
+                      ait les propriétés
+                      <code>valeur_1</code>
+                      et
+                      <code>valeur_2</code>
+                      au niveau des visites).
+                    </p>
+                    <p>
+                      <code>quotients = gn_divide(visites.valeur_1, visites.valeur_2)</code>
+                    </p>
+                    <p>
+                      L'objet retourné est une
+                      <code>PropertyCollection</code>
+                      de même scope avec pour valeurs les quotients pour chaque visite. Si l'une des
+                      deux valeurs est manquante, le résultat est vide. Une division par zéro
+                      provoque une erreur.
+                    </p>
+                  </mat-expansion-panel>
+                </ng-container>
               </div>
             </div>
 
