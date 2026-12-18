@@ -431,11 +431,10 @@ def gn_mean(
                 # If the weight is missing the value is ignored
                 continue
             dweight = Decimal(weight)
-            sums[scope_entity.id] += dvalue * dweight
-            weights_sums[scope_entity.id] += dweight
         else:
-            sums[scope_entity.id] += dvalue
-            weights_sums[scope_entity.id] += Decimal(1)
+            dweight = Decimal("1")
+        sums[scope_entity.id] += dvalue * dweight
+        weights_sums[scope_entity.id] += dweight
     return PropertyCollection(
         values=[
             PropertyValue(
