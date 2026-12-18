@@ -47,3 +47,67 @@ line-ending = "auto"
 source = [
   "backend"
 ]
+
+
+
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gn_calculatrice_monitoring"
+dynamic = ["version"]
+dependencies = ["geonature>=2.18.0", 
+    "jsonschema", 
+    "Flask-Parameter-Validation==2.4.0", 
+    "scipy==1.14.1"
+]
+description = "Module pour générer de façon générique des interfaces de saisie correspondant à des protocoles de suivi"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+maintainers = [
+    { name = "Parcs nationaux des Écrins et des Cévennes", email = "geonature@ecrins-parcnational.fr" },
+]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/PnX-SI/calculatrice_monitoring"
+
+
+
+[project.entry-points.gn_module]
+code = "gn_calculatrice_monitoring:MODULE_CODE"
+picto = "gn_calculatrice_monitoring:MODULE_PICTO"
+blueprint = "gn_calculatrice_monitoring.blueprint:blueprint"
+migrations = "gn_calculatrice_monitoring:migrations"
+alembic_branch = "gn_calculatrice_monitoring:ALEMBIC_BRANCH"
+ 
+
+[tool.setuptools]
+package-dir = { "" = "backend" }
+zip-safe = false
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+
+[tool.setuptools.package-data]
+"gn_calculatrice_monitoring.migrations" = ["data/*"]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = ["backend"]
+
