@@ -190,6 +190,11 @@ class EntityTree:
         self.sites = []
         self._sites_by_id = {}
         for site_dict in sites:
+            site_id = site_dict["id_base_site"]
+            if site_id in self._sites_by_id:
+                raise IndicatorFrameworkError(
+                    f"EntityTree: a Site with ID {site_id} already exists"
+                )
             site = Site(manager=self, **site_dict)
             self.sites.append(site)
             self._sites_by_id[site.id] = site
@@ -197,6 +202,11 @@ class EntityTree:
         self.visits = []
         self._visits_by_id = {}
         for visit_dict in visits:
+            visit_id = visit_dict["id_base_visit"]
+            if visit_id in self._visits_by_id:
+                raise IndicatorFrameworkError(
+                    f"EntityTree: a Visit with ID {visit_id} already exists"
+                )
             visit = Visit(manager=self, **visit_dict)
             self.visits.append(visit)
             self._visits_by_id[visit.id] = visit
@@ -204,6 +214,11 @@ class EntityTree:
         self.observations = []
         self._observations_by_id = {}
         for observation_dict in observations:
+            observation_id = observation_dict["id_observation"]
+            if observation_id in self._observations_by_id:
+                raise IndicatorFrameworkError(
+                    f"EntityTree: an Observation with ID {observation_id} already exists"
+                )
             observation = Observation(manager=self, **observation_dict)
             self.observations.append(observation)
             self._observations_by_id[observation.id] = observation

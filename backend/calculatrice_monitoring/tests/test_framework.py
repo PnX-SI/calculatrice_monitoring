@@ -132,6 +132,54 @@ class TestEntityTree:
         assert observation.site == site
         assert observation.visit == visit
 
+    def test_unicity_check_on_site_ids(self):
+        group = {"id_sites_group": 1}
+        sites = [
+            _site_dict(id_base_site=1, id_sites_group=1),
+            _site_dict(id_base_site=2, id_sites_group=1),
+            _site_dict(id_base_site=2, id_sites_group=1),
+        ]
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="EntityTree: a Site with ID 2 already exists"
+        ):
+            EntityTree(group=group, sites=sites, visits=[], observations=[])
+
+    def test_unicity_check_on_visit_ids(self):
+        group = {"id_sites_group": 1}
+        sites = [
+            _site_dict(id_base_site=1, id_sites_group=1),
+        ]
+        visits = [
+            _visit_dict(id_base_visit=1, id_base_site=1),
+            _visit_dict(id_base_visit=2, id_base_site=1),
+            _visit_dict(id_base_visit=2, id_base_site=1),
+        ]
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="EntityTree: a Visit with ID 2 already exists"
+        ):
+            EntityTree(group=group, sites=sites, visits=visits, observations=[])
+
+    def test_unicity_check_on_observation_ids(self):
+        group = {"id_sites_group": 1}
+        sites = [
+            _site_dict(id_base_site=1, id_sites_group=1),
+        ]
+        visits = [
+            _visit_dict(id_base_visit=1, id_base_site=1),
+        ]
+        observations = [
+            _observation_dict(id_observation=1, id_base_visit=1),
+            _observation_dict(id_observation=2, id_base_visit=1),
+            _observation_dict(id_observation=2, id_base_visit=1),
+        ]
+
+        with pytest.raises(
+            IndicatorFrameworkError, match="EntityTree: an Observation with ID 2 already exists"
+        ):
+            EntityTree(group=group, sites=sites, visits=visits, observations=observations)
+
 
 class TestCreateMonitoringCollection:
     def test_create_monitoring_collection(self):
