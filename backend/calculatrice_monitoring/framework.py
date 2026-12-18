@@ -410,38 +410,43 @@ def gn_mean(
         )
     if weights and prop_collection.scope != weights.scope:
         raise IndicatorFrameworkError("gn_mean: property and weights must have the same scope")
-    sums = defaultdict(lambda: Decimal(0))
-    weights_sums = defaultdict(lambda: Decimal(0))
-    scope_entities = {}
+
+    parent_entities = {}
+    value_sums_by_parent_entities = defaultdict(lambda: Decimal(0))
+    weights_sums_by_parent_entities = defaultdict(lambda: Decimal(0))
     for prop_value in prop_collection.values:
         if prop_value.value is None:
             # If the value is missing it is ignored
             continue
         try:
-            dvalue = Decimal(prop_value.value)
+            decimal_value = Decimal(prop_value.value)
         except decimal.InvalidOperation as error:
             raise IndicatorFrameworkError(
                 "gn_mean: one or more values of the property are not numbers"
             ) from error
-        scope_entity = getattr(prop_value.entity, scope.name.lower())
-        scope_entities[scope_entity.id] = scope_entity
+
         if weights:
             weight = fetch_prop_value(weights, prop_value.entity.id)
             if weight is None:
                 # If the weight is missing the value is ignored
                 continue
-            dweight = Decimal(weight)
+            decimal_weight = Decimal(weight)
         else:
-            dweight = Decimal("1")
-        sums[scope_entity.id] += dvalue * dweight
-        weights_sums[scope_entity.id] += dweight
+            decimal_weight = Decimal("1")
+
+        parent_entity = getattr(prop_value.entity, scope.name.lower())
+        if parent_entity.id not in parent_entities:
+            parent_entities[parent_entity.id] = parent_entity
+        value_sums_by_parent_entities[parent_entity.id] += decimal_value * decimal_weight
+        weights_sums_by_parent_entities[parent_entity.id] += decimal_weight
     return PropertyCollection(
         values=[
             PropertyValue(
-                value=sums[scope_entity_id] / weights_sums[scope_entity_id],
+                value=value_sums_by_parent_entities[scope_entity_id]
+                / weights_sums_by_parent_entities[scope_entity_id],
                 entity=scope_entity,
             )
-            for scope_entity_id, scope_entity in scope_entities.items()
+            for scope_entity_id, scope_entity in parent_entities.items()
         ],
         scope=scope,
     )
