@@ -3,9 +3,6 @@ from decimal import Decimal
 
 import pytest
 
-from calculatrice_monitoring.eval import (
-    create_monitoring_collection,
-)
 from calculatrice_monitoring.framework import (
     EntityTree,
     IndicatorFrameworkError,
@@ -13,6 +10,7 @@ from calculatrice_monitoring.framework import (
     PropertyValue,
     ProtocolConfig,
     Scope,
+    create_monitoring_collection,
     gn_add,
     gn_mean,
     gn_median,
